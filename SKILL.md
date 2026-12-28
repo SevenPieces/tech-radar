@@ -81,8 +81,9 @@ node scripts/update-state.mjs update --state "$DIR/tech-radar-state.json" \
 # add --domains a,b for a focus run; add --since <ISO> to record a catch-up window
 ```
 
-`--state` defaults to `tech-radar-state.json` relative to the working directory, so always pass the resolved
-path. `update` writes the merged state, prints `{ updated, results }` where each result is `new` or `followup`,
+`--state` defaults to `tech-radar-state.json` in the resolved output directory printed as `outputDir` by
+`plan`; pass the resolved path explicitly when in doubt. `update` writes the merged state, prints `{ updated,
+results }` where each result is `new` or `followup`,
 advances the watermarks of the domains the run covered, and logs the run. It refuses (exit 2, nothing merged) a
 run whose date and covered domain set are already in the run log — that is a re-delivery of the same run, not a
 new one; use a different `--date`, or `--domains` for a focus run. It also refuses (exit 2, nothing merged) while
@@ -95,13 +96,19 @@ rather than removed. `reference/state-schema.md` has the exact shape.
 
 ### 1. Resolve
 
-Resolve `DIR` — `$TECH_RADAR_DIR` if set, otherwise the `output_dir` from `config/settings.md` (shipped as
-`./tech-radar`, resolved against the working directory) — and read the four configuration tables before anything
-else. **The commands work from any working directory**: each of the four CLIs — `collect.mjs`, `update-state.mjs`,
+Resolve `DIR` once in code — `$TECH_RADAR_DIR` when set and non-empty, otherwise the `output_dir` from
+`config/settings.md` (shipped as `./tech-radar`) — resolved literally against the working directory.
+`update-state.mjs plan` prints that absolute path as `outputDir`, and every CLI derives its omitted default path
+from it: `collect.mjs` writes `.pool.json`, `update-state.mjs` defaults `--state` to `tech-radar-state.json`,
+`render-html.mjs` defaults `--out` to `<output_dir>/<input basename>.html`, and `check-quality.mjs` defaults
+`--plan` to `.plan.json`; an explicit path flag always overrides the default. When the working directory is
+already the digest directory, set `output_dir` to `.` or set `TECH_RADAR_DIR` to that directory; a literal
+`./tech-radar` nests `tech-radar/tech-radar`. Read the four configuration tables before anything else.
+**The commands work from any working directory**: each of the four CLIs — `collect.mjs`, `update-state.mjs`,
 `check-quality.mjs` and `render-html.mjs` — resolves its configuration from the `config/` directory beside the
 script, not from a path relative to your cwd, and `--config <dir>` is only an override for a non-default
 configuration directory. Nothing in this procedure depends on where you stand except `DIR`, which is why you
-resolve it once and pass it to every command. Every quantity comes from configuration: the window cap, the ceilings, the budget, the
+resolve it once from `plan`'s `outputDir` and pass it to every command. Every quantity comes from configuration: the window cap, the ceilings, the budget, the
 fan-out width, the timezone and the output directory from `config/settings.md`; the domains, tiers, clusters and
 bilingual labels from `config/domains.md`. A hardcoded count anywhere is a defect.
 
@@ -109,7 +116,7 @@ bilingual labels from `config/domains.md`. A hardcoded count anywhere is a defec
 
 Pick the form from the table in **The window rule** — plain for the periodic run, `--since <date>` when the
 request names a gap, plus `--domains a,b` for a focus run — and keep its JSON at `$DIR/.plan.json`. That file is
-the only source of the window, the label and the per-domain starts, and the quality gate is later given the same
+the only source of the window, the label, the per-domain starts and the resolved `outputDir`, and the quality gate is later given the same
 file so the header, the coverage note and the gate can never disagree.
 
 **Plan and collect the same domains.** A run whose collection is scoped with `--domain` has to be planned with the

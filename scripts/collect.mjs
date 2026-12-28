@@ -12,6 +12,7 @@ import {
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readConfig, readSettings } from './lib/mdtable.mjs';
+import { resolveOutputDir } from './lib/output-dir.mjs';
 import {
   fetchText, hostOf, isDiscoveryOnly, splitItems, field, atomLink, plainText, redactUrl,
   neutraliseMarkers, neutraliseLinkSeams, noticePreservingRewrites, neutraliseUrl, redactSecrets,
@@ -832,17 +833,7 @@ function validateSettings(settings, rows, options) {
 // from configuration instead of a literal.
 export function resolveOut(options, settings) {
   if (options.out) return options.out;
-  // The documented precedence: the environment override decides the directory, then
-  // output_dir from the configuration. An exported-but-empty variable is not a usable
-  // directory, so it falls through, and only then is a missing output_dir the named exit 2
-  // that every other missing setting produces (a settings file without the row reached
-  // join() as undefined and left main() with an uncaught TypeError and a stack trace).
-  const override = String(process.env.TECH_RADAR_DIR ?? '').trim();
-  if (override !== '') return join(override, '.pool.json');
-  if (settings.output_dir === undefined || String(settings.output_dir).trim() === '') {
-    throw configError('output_dir is missing or invalid in config/settings.md');
-  }
-  return join(settings.output_dir, '.pool.json');
+  return join(resolveOutputDir(settings), '.pool.json');
 }
 
 // The per-request timeout is configuration too: an explicit --timeout wins, otherwise

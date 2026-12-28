@@ -29,6 +29,7 @@ private repository, no shared state, nothing that assumes a particular operator 
 | 2026-10-20 | Revision: the notice rule states its contract — the run's own credentials are never published, and credential-shaped text an upstream answer supplies is cleaned on a best-effort basis, with the accepted exceptions recorded in `reference/accepted-limits.md`, and the architecture tree gains the register so the layout it states is complete. |
 | 2026-12-28 | Revision: synthesis dedupes by the normalised cited URL and the gate refuses two items citing the same URL, with two artefacts reporting one event treated as one story; the quiet line carries a fixed disclosure sentence when the watch-notable budget is full and a covered watch domain is quiet; a `[prov:secondary]` item needs a research-artifact record (`--research`) naming `primaryStatus` and, when a primary was located, `locatedPrimaryUrl`, and a recorded retrievable primary fails the gate. |
 | 2026-12-28 | Revision: registry language tags carry other languages such as `es` with the mechanical rule defined for `zh*` and recurring research-cited outlets registered; the window-day comparison is day-granular in the configured timezone; a curated item may name `followupOf` to upgrade an already-shipped story in place while keeping its story key and `firstSeen`. |
+| 2026-12-28 | Revision: the output directory is resolved once in shared code from `$TECH_RADAR_DIR` or `output_dir`, literally against the working directory; the plan prints the resolved `outputDir`, and each CLI's omitted default path lives under it while an explicit path overrides it; the shipped `./tech-radar` nests when the working directory is itself the digest directory. |
 
 ---
 
@@ -271,10 +272,11 @@ carries can be missed. The remedy is one config line moving that domain to core.
 
 ### 3.4 Run lifecycle
 
-1. **Resolve** paths and the output directory: `$TECH_RADAR_DIR`, else `./tech-radar/` under the working
-   directory.
+1. **Resolve** paths and the output directory once: `$TECH_RADAR_DIR` when set and non-empty, else `output_dir`
+   from `config/settings.md`, resolved literally against the working directory (shipped `./tech-radar/`); the
+   plan prints the resolved directory and each CLI's default path lives under it.
 2. **Plan** the window: `update-state.mjs plan` reads the state and prints, per domain, the `since` value and
-   a single human-readable window label. It never prompts.
+   a single human-readable window label, plus the resolved `outputDir`. It never prompts.
 3. **Collect** deterministically into one candidate pool.
 4. **Fan out** the configured number of research passes over the clusters, each receiving its domains, its
    slice of the pool, the ceilings, the evidence bar and the item grammar.
@@ -398,14 +400,17 @@ There is no per-technology radar history and no accumulated knowledge base (deci
 
 `render-html.mjs`
 
-    <input.md> --out <path> [--config <dir>]
+    <input.md> [--out <path>] [--config <dir>]
 
 `check-quality.mjs`
 
-    <input.md> --plan <plan.json> [--config <dir>] [--html <path>] [--pool <path>] [--research <path>]
+    <input.md> [--plan <plan.json>] [--config <dir>] [--html <path>] [--pool <path>] [--research <path>]
 
 Every script resolves `config/` from the directory beside itself, so these commands work from any working
-directory and `--config` is only an override.
+directory and `--config` is only an override. An omitted path flag resolves under the configured output
+directory: `collect` writes `.pool.json`, `update-state plan` prints `outputDir` and defaults `--state` to
+`tech-radar-state.json` there, `render-html` writes the input basename with `.html`, and `check-quality` reads
+`.plan.json` there; an explicit path always overrides the default.
 
 | Exit | Meaning |
 |---|---|
@@ -539,7 +544,9 @@ or drop it, recording the choice in the provenance trail; a disagreement follows
 
 ## 6. Deliverable
 
-- Output to `$TECH_RADAR_DIR`, else `./tech-radar/` under the working directory.
+- Output to `$TECH_RADAR_DIR` when set and non-empty, else `output_dir` from `config/settings.md` (shipped
+  `./tech-radar/`) resolved literally against the working directory; when the working directory is itself the
+  digest directory, set `output_dir` to `.` or set `TECH_RADAR_DIR` to that directory.
 - `tech-radar-YYYY-MM-DD.md` and `tech-radar-YYYY-MM-DD.html` are the deliverable. The HTML is
   self-contained: dark theme; one flat row of shortcut chips taken from the `short` column, the featured
   section included; a collapsible card per domain carrying its tier label and item count; a card per item with

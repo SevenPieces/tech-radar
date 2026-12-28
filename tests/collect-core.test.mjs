@@ -60,9 +60,9 @@ test('resolveOut lets TECH_RADAR_DIR override the configured output_dir', () => 
   const previous = process.env.TECH_RADAR_DIR;
   try {
     delete process.env.TECH_RADAR_DIR;
-    assert.equal(resolveOut({ out: null }, settings), join('./from-settings', '.pool.json'));
+    assert.equal(resolveOut({ out: null }, settings), join(process.cwd(), 'from-settings', '.pool.json'));
     process.env.TECH_RADAR_DIR = 'from-the-environment';
-    assert.equal(resolveOut({ out: null }, settings), join('from-the-environment', '.pool.json'));
+    assert.equal(resolveOut({ out: null }, settings), join(process.cwd(), 'from-the-environment', '.pool.json'));
     assert.equal(resolveOut({ out: 'explicit.json' }, settings), 'explicit.json', '--out still wins');
   } finally {
     if (previous === undefined) delete process.env.TECH_RADAR_DIR;

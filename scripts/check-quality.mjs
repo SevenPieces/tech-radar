@@ -3,8 +3,10 @@
 // The quality gate. Zero dependencies. Prints every violation with its line
 // number and exits 5 if there is at least one failure; warnings never fail a run.
 import { readFileSync, existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readConfig } from './lib/mdtable.mjs';
+import { resolveOutputDir } from './lib/output-dir.mjs';
 import { hostOf, isDiscoveryOnly } from './lib/net.mjs';
 import { storyKey } from './update-state.mjs';
 import { externalAssets } from './lib/assets.mjs';
@@ -13,11 +15,11 @@ import { externalAssets } from './lib/assets.mjs';
 // beside this script: the documented commands work from any working directory.
 const CONFIG_DIR = fileURLToPath(new URL('../config/', import.meta.url));
 
-const USAGE = `usage: check-quality.mjs <input.md> --plan <plan.json> [--config <dir>] [--html <path>]
+const USAGE = `usage: check-quality.mjs <input.md> [--plan <plan.json>] [--config <dir>] [--html <path>]
                           [--pool <path>] [--research <path>]
 
   <input.md>        the digest Markdown to check
-  --plan <path>     required: the JSON that 'update-state.mjs plan' prints
+  --plan <path>     the JSON that 'update-state.mjs plan' prints (default: <output_dir>/.plan.json)
   --config <dir>    configuration directory (default: the config/ directory next
                     to this script)
   --html <path>     the rendered HTML, checked for external assets
@@ -728,10 +730,21 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   if (!opts.plan) {
-    console.error('check-quality: missing required --plan');
-    console.error(USAGE);
-    process.exitCode = 2;
-    return 2;
+    let configForPlan;
+    try {
+      configForPlan = readConfig(opts.config);
+    } catch (err) {
+      console.error(`check-quality: cannot read config ${opts.config}: ${err.message}`);
+      process.exitCode = 2;
+      return 2;
+    }
+    try {
+      opts.plan = join(resolveOutputDir(configForPlan.settings), '.plan.json');
+    } catch (err) {
+      console.error(`check-quality: ${err.message}`);
+      process.exitCode = 2;
+      return 2;
+    }
   }
   let plan;
   try {

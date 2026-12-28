@@ -87,9 +87,16 @@ Why an item was included is deliberately **not** state: it belongs to the run, i
   "perDomain": {
     "ai-llm": { "since": "…", "until": "…", "declared": "…", "skippedMs": 0 }
   },
-  "label": "Covering 2026-09-16 09:00 to 2026-09-23 09:00 (Asia/Shanghai) · cap not hit"
+  "label": "Covering 2026-09-16 09:00 to 2026-09-23 09:00 (Asia/Shanghai) · cap not hit",
+  "outputDir": "/resolved/tech-radar"
 }
 ```
+
+`outputDir` is the absolute digest directory resolved once from `$TECH_RADAR_DIR` (when set and non-empty) or
+`output_dir` in `config/settings.md`, literally against the working directory. Every CLI's omitted default
+path lives under it: `.pool.json` for `collect`, `tech-radar-state.json` for `update-state --state`, the input
+basename with `.html` for `render-html --out`, and `.plan.json` for `check-quality --plan`. An explicit path
+flag always overrides the default.
 
 Per domain, in this order:
 
@@ -188,8 +195,8 @@ update-state.mjs update --state <path> --items <path> --out <path> --date YYYY-M
                         [--domains a,b] [--since ISO] [--config <dir>]
 ```
 
-- `--state` defaults to `tech-radar-state.json` in the working directory; pass the resolved digest directory
-  explicitly. A missing state file is a first run, not an error.
+- `--state` defaults to `tech-radar-state.json` in the resolved output directory printed as `outputDir` by
+  `plan`; pass the resolved path explicitly when in doubt. A missing state file is a first run, not an error.
 - `--items` is a JSON **array** of curated items: `{ title, domain, outlet, primaryUrl, flags?, watch?, followupOf? }`,
   where `domain` is the catalogue key (an English `domain` name is accepted at the boundary and resolved to its
   key). `followupOf` names the existing story key a better primary upgrades in place; it must name an entry in

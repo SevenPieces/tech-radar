@@ -17,7 +17,10 @@ and the watch domains are reported only on a week that has something notable to 
 | `tech-radar-state.json` | Run state: per-domain watermarks, story history and the watchlist, so the next run can compute its window and decide `#new` or `#followup` |
 
 They land in `$TECH_RADAR_DIR` when that variable is set, and otherwise in the `output_dir` from
-`config/settings.md` (shipped as `./tech-radar`, resolved against the working directory). Four run artifacts sit beside
+`config/settings.md` (shipped as `./tech-radar`, resolved literally against the working directory; when the
+working directory is already the digest directory, set `output_dir` to `.` or set `TECH_RADAR_DIR` to that
+directory rather than nesting `tech-radar/tech-radar`). `update-state.mjs plan` prints the resolved path as
+`outputDir`, and each CLI's omitted default path derives from it. Four run artifacts sit beside
 them, are overwritten on every run, and are not part of the deliverable: `.pool.json` (the collected candidate
 pool), `.items.json` (the items that shipped), `.plan.json` (the window plan the gate is checked against) and
 `.research.json` (the provenance trail for what the research passes found).
@@ -148,6 +151,7 @@ config/settings.md             every quantity and policy
 config/sources.md              the source registry: tier, language, fetchability
 config/watchlist.md            the collector's targets
 scripts/lib/mdtable.mjs        Markdown-table configuration reader
+scripts/lib/output-dir.mjs     the shared resolver for the digest directory and default paths
 scripts/lib/net.mjs            HTTP via curl, charset decoding, feed and entity parsing
 scripts/lib/assets.mjs         the self-containment predicate for the rendered HTML
 scripts/collect.mjs            the candidate pool from feeds, GitHub, arXiv, advisories and registries

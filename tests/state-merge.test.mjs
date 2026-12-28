@@ -159,7 +159,7 @@ test('update exits 2 with a clear message when runs_history_max is invalid', () 
 function writeConfig(dir, overrides = {}) {
   const values = {
     timezone: 'Asia/Shanghai', window_cap_weeks: 4, first_run_days: 7,
-    watchlist_retention_weeks: 4, runs_history_max: 52, ...overrides,
+    watchlist_retention_weeks: 4, runs_history_max: 52, output_dir: './tech-radar', ...overrides,
   };
   const table = (rows) => rows.join('\n') + '\n';
   mkdirSync(join(dir, 'config'), { recursive: true });

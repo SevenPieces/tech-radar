@@ -7,9 +7,10 @@ import {
   accessSync, chmodSync, constants, existsSync, lstatSync, readFileSync, readlinkSync,
   realpathSync, renameSync, statSync, unlinkSync, writeFileSync,
 } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readDomains, readSettings, shortCap } from './lib/mdtable.mjs';
+import { resolveOutputDir } from './lib/output-dir.mjs';
 import { externalAssets } from './lib/assets.mjs';
 import { INVISIBLE_SEPARATOR } from './lib/net.mjs';
 
@@ -18,10 +19,10 @@ import { INVISIBLE_SEPARATOR } from './lib/net.mjs';
 // commands work from any working directory.
 const DEFAULT_CONFIG = fileURLToPath(new URL('../config/', import.meta.url));
 
-const USAGE = `usage: render-html.mjs <input.md> --out <path> [--config <dir>]
+const USAGE = `usage: render-html.mjs <input.md> [--out <path>] [--config <dir>]
 
   <input.md>        the digest Markdown to render
-  --out <path>      the HTML file to write
+  --out <path>      the HTML file to write (default: <output_dir>/<input basename>.html)
   --config <dir>    configuration directory (default: the config/ directory next
                     to this script)
   -h, --help        print this usage and exit
@@ -675,8 +676,8 @@ export function run(argv, io = {}) {
     error(USAGE);
     return 2;
   }
-  if (!opts.input || !opts.out) {
-    error('render-html: needs <input.md> and --out <path>');
+  if (!opts.input) {
+    error('render-html: needs <input.md>');
     error(USAGE);
     return 2;
   }
@@ -696,8 +697,23 @@ export function run(argv, io = {}) {
   }
   // The chip cap travels with the catalogue it clips. A settings file that cannot be read
   // leaves the reader's own resolution, so the renderer still has a configured cap.
-  let shortMax = null;
-  try { shortMax = readSettings(`${opts.config}/settings.md`).short_max_chars; } catch { shortMax = null; }
+  let settingsForRender = null;
+  let settingsError = null;
+  try { settingsForRender = readSettings(`${opts.config}/settings.md`); } catch (err) { settingsError = err; }
+  const shortMax = settingsForRender ? settingsForRender.short_max_chars : null;
+  let outPath = opts.out;
+  if (!outPath) {
+    if (!settingsForRender) {
+      error(`render-html: cannot read config ${opts.config}: ${settingsError?.message ?? 'settings.md missing'}`);
+      return 2;
+    }
+    try {
+      outPath = join(resolveOutputDir(settingsForRender), basename(opts.input).replace(/\.md$/i, '') + '.html');
+    } catch (err) {
+      error(`render-html: ${err.message}`);
+      return 2;
+    }
+  }
   let html;
   try {
     html = renderFn(md, { domains, short_max_chars: shortMax });
@@ -715,12 +731,12 @@ export function run(argv, io = {}) {
     return 5;
   }
   try {
-    writeFile(opts.out, html);
+    writeFile(outPath, html);
   } catch (err) {
-    error(`render-html: cannot write ${opts.out}: ${err.message}`);
+    error(`render-html: cannot write ${outPath}: ${err.message}`);
     return 4;
   }
-  log(opts.out);
+  log(outPath);
   return 0;
 }
 

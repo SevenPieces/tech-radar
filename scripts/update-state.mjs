@@ -11,6 +11,7 @@ import { hostname } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readConfig } from './lib/mdtable.mjs';
+import { resolveOutputDir } from './lib/output-dir.mjs';
 import { hostOf } from './lib/net.mjs';
 
 const DAY = 864e5;
@@ -25,6 +26,8 @@ const USAGE = `usage: update-state.mjs <plan|update> [options]
   plan   --state <path> [--domains a,b] [--since ISO] [--config <dir>]
   update --state <path> --items <path> --out <path> --date YYYY-MM-DD
          [--domains a,b] [--since ISO] [--config <dir>]
+  --state <path>    state file (default: tech-radar-state.json under the resolved
+                    output directory; plan prints that directory as outputDir)
   --config <dir>    configuration directory (default: the config/ directory
                     next to this script)
   -h, --help        print this usage and exit
@@ -301,7 +304,7 @@ export function mergeRun(config, state, { items, date, entry = 'weekly', now = n
 
 export function parseArgs(argv) {
   const out = {
-    command: argv[0], state: 'tech-radar-state.json', items: null, out: null,
+    command: argv[0], state: null, items: null, out: null,
     date: null, domains: null, since: null, config: CONFIG_DIR,
   };
   for (let i = 1; i < argv.length; i += 2) {
@@ -727,6 +730,15 @@ export function main(argv = process.argv.slice(2)) {
     process.exitCode = 2;
     return 2;
   }
+  if (opts.state === null) {
+    try {
+      opts.state = join(resolveOutputDir(config.settings), 'tech-radar-state.json');
+    } catch (err) {
+      console.error(`update-state: ${err.message}`);
+      process.exitCode = 2;
+      return 2;
+    }
+  }
   // update merges into the state file (the documented --out == --state invocation), so
   // its read, its merge and its write are one critical section: two concurrent updates
   // otherwise each read the same state and the later write silently drops the earlier
@@ -765,6 +777,7 @@ function runCommand(opts, config) {
     let plan;
     try {
       plan = planWindows(config, state, now, opts.domains, opts.since);
+      plan.outputDir = resolveOutputDir(config.settings);
     } catch (err) {
       console.error(`update-state: ${err.message}`);
       process.exitCode = err.exitCode ?? 2;
