@@ -27,6 +27,7 @@ private repository, no shared state, nothing that assumes a particular operator 
 | 2026-09-24 | Trimmed to design only, because this is now the only documentation file that ships: every reference to a non-shipped file, the heritage reuse note, the process content in the validation section and the implementation walkthrough note were removed, and the document discipline was restated as a rule about this file. |
 | 2026-10-16 | Revision: the notice rule tightened, so a notice records the degradation — the source, the status and the cause — and never quotes the upstream answer's text; and the settings group that described the response snippet caps now describes the bounds on candidate text and on the shaped error text. |
 | 2026-10-20 | Revision: the notice rule states its contract — the run's own credentials are never published, and credential-shaped text an upstream answer supplies is cleaned on a best-effort basis, with the accepted exceptions recorded in `reference/accepted-limits.md`, and the architecture tree gains the register so the layout it states is complete. |
+| 2026-12-28 | Revision: synthesis dedupes by the normalised cited URL and the gate refuses two items citing the same URL, with two artefacts reporting one event treated as one story; the quiet line carries a fixed disclosure sentence when the watch-notable budget is full and a covered watch domain is quiet; a `[prov:secondary]` item needs a research-artifact record (`--research`) naming `primaryStatus` and, when a primary was located, `locatedPrimaryUrl`, and a recorded retrievable primary fails the gate. |
 
 ---
 
@@ -275,7 +276,7 @@ carries can be missed. The remedy is one config line moving that domain to core.
 3. **Collect** deterministically into one candidate pool.
 4. **Fan out** the configured number of research passes over the clusters, each receiving its domains, its
    slice of the pool, the ceilings, the evidence bar and the item grammar.
-5. **Synthesise**: dedupe by story key, resolve contradictions by showing both, rank, choose a featured deep
+5. **Synthesise**: dedupe by the normalised cited URL (the state's story key is computed from the final headline at merge time and remains the state key), resolve contradictions by showing both, rank, choose a featured deep
    dive if the week warrants one, enforce the ceilings and the budget, write the Markdown.
 6. **Gate, render, record**: run the quality gate, render the HTML, merge items into state and advance the
    watermarks of the domains actually covered.
@@ -328,12 +329,16 @@ two clusters. Each pass
 receives its domains, its slice of the pool, its caps, the evidence bar and the item grammar, and returns
 candidate items with every field filled.
 
-A single synthesis pass then dedupes across passes by story key, shows contradictions side by side, ranks,
-selects the featured deep dive, enforces the caps, and writes the Markdown.
+A single synthesis pass then dedupes across passes by the normalised cited URL — two items citing one URL are
+one story even when their headlines differ — and treats two different artefacts reporting one event as one story,
+shows contradictions side by side, ranks, selects the featured deep dive, enforces the caps, and writes the
+Markdown. The state's story key remains the merge key that decides `#new` versus `#followup`; it is computed from
+the final headline plus host at merge time and is not the synthesis dedupe key.
 
 **The risk is that a research pass invents.** The mitigation is mechanical rather than exhortative: the
 output contract makes a URL and a published time mandatory on every item, and the gate verifies link
-presence and shape, domain caps, duplicate keys, provenance markers and language rules. A failing item is
+presence and shape, domain caps, duplicate story keys and duplicate cited URLs, provenance markers and language
+rules. A failing item is
 **dropped, not repaired** — a missing item is a smaller failure than a fabricated one.
 
 ### 3.8 State
@@ -392,7 +397,7 @@ There is no per-technology radar history and no accumulated knowledge base (deci
 
 `check-quality.mjs`
 
-    <input.md> --plan <plan.json> [--config <dir>] [--html <path>] [--pool <path>]
+    <input.md> --plan <plan.json> [--config <dir>] [--html <path>] [--pool <path>] [--research <path>]
 
 Every script resolves `config/` from the directory beside itself, so these commands work from any working
 directory and `--config` is only an override.
@@ -401,7 +406,7 @@ directory and `--config` is only an override.
 |---|---|
 | 0 | OK (a non-empty `notices` array means a documented partial result) |
 | 1 | Fatal, unexpected: reserved, and no shipped path reaches it in the collector |
-| 2 | Config, plan, pool, state or input not found, unreadable, or an empty flag value |
+| 2 | Config, plan, pool, research, state or input not found, unreadable, or an empty flag value |
 | 3 | The pool came back empty and at least one notice was recorded (collector), or items failed validation (state) |
 | 4 | Output could not be written |
 | 5 | Quality gate failed (gate only), or self-containment violated (renderer only) |
@@ -434,6 +439,7 @@ The renderer takes the **last** leading `_…_` line as the header meta, so a no
 
     ## Watch domains — quiet
     Photonics and optical interconnects · Quantum technologies · Materials and advanced manufacturing · ... (scanned, nothing notable)
+    <when the watch-notable budget is full and a watch domain is quiet: the fixed cap-disclosure sentence>
 
     ## Coming up
     - Unresolved developing stories, each with a horizon.
@@ -448,8 +454,9 @@ above — the keys of the plan's `perDomain` — and `<window label>` is the lab
 can never disagree with the coverage note. Every item carries exactly one provenance marker and exactly one status flag.
 Corroborating links appear as `[alt:OUTLET](url)`. Sections whose domains are bilingual keep both labels.
 A core domain with nothing to report keeps its heading and says so plainly; watch domains that produced
-nothing are collected into the single quiet line. The per-domain ceilings are not targets: the total budget
-binds, so the synthesis allocates within it.
+nothing are collected into the single quiet line. When the watch-notable budget is full and a covered watch
+domain produced nothing, the quiet line also carries the fixed disclosure sentence naming the configured cap.
+The per-domain ceilings are not targets: the total budget binds, so the synthesis allocates within it.
 
 ### 4.4 The quality gate
 
@@ -468,14 +475,22 @@ binds, so the synthesis allocates within it.
   the budget binds, so the synthesis allocates within it;
 - a core domain is absent as a section heading — a quiet core domain keeps its heading with an explicit
   quiet line, so it can never vanish silently;
-- two items share a story key;
+- two items share a story key, or two items cite the same normalised URL — ignoring scheme and host case, a
+  leading `www.`, a default port, a trailing slash and a fragment — even when their headlines differ;
 - a source registered as Chinese produced a Latin-only item, or a section heading is missing its bilingual
   label;
+- a `[prov:secondary]` item's record in the research artifact supplied as `--research` is missing, says a
+  primary was retrievable (`primaryStatus: retrieved`), or does not record one of `paywalled`, `unreadable` or
+  `does-not-exist` together with `locatedPrimaryUrl` when a primary was located;
 - a domain heading names a catalogue **key** instead of the domain name, which would leave the tier, ceiling
   and quiet-line rules resolving against nothing;
 - the coverage note does not contain the header's window label verbatim;
 - the quiet line omits a watch domain that produced no item — the line carries each covered watch domain's
   exact catalogue `domain` string, never its `short` chip;
+- the watch-notable budget is full — the shipped watch items reach `watch_notable_max` — and a covered watch
+  domain produced no item, but the quiet line does not carry the fixed disclosure sentence naming that
+  configured cap (watch-tier coverage is capped at that number of items per run, so a listed domain may have
+  been quiet or may have had in-window material that did not fit);
 - the HTML references any external asset, so it would break when opened from disk;
 - under `deep_dive: when-warranted`, a digest with no featured section lacks the recorded stand-in line
   `Nothing this week warranted a deep dive.`;
@@ -494,7 +509,7 @@ not match the grammar, and a featured section that is present while `deep_dive` 
 | Marker | Meaning |
 |---|---|
 | `[prov:primary]` | The artifact itself: release note, paper, specification, advisory, changelog, official lab post |
-| `[prov:secondary]` | A reputable report of it, allowed only when no primary is retrievable — paywalled, unreadable, or non-existent |
+| `[prov:secondary]` | A reputable report of it, allowed only when no primary is retrievable — paywalled, unreadable, or non-existent; the run records `primaryStatus` and any `locatedPrimaryUrl` in the research artifact |
 | `[prov:preprint]` | arXiv or equivalent, unreviewed; never stated as established |
 | `[prov:vendor-claim]` | Vendor or project marketing, reported as a claim and not as a result |
 
@@ -510,6 +525,9 @@ shipping product; otherwise it is written as a claim and given the matching mark
 shown side by side rather than resolved silently. Nothing is invented, estimated or padded, and a quiet week
 is reported as quiet.
 
+Two artefacts describing one event are one story: cite the primary artefact and use the other as corroboration
+or drop it, recording the choice in the provenance trail; a disagreement follows the contradiction rule above.
+
 ---
 
 ## 6. Deliverable
@@ -522,8 +540,9 @@ is reported as quiet.
   badge, status tag); the featured deep dive drawn as the same card; a search box that filters the cards and
   opens the sections that still match; a floating back-to-top control; on-brand focus styling; print styles
   that open the cards and hide the chrome; and no external assets of any kind.
-- Run artifacts (`.pool.json`, `.items.json`) sit beside them, are not part of the deliverable, and are
-  overwritten each run.
+- Run artifacts (`.plan.json`, `.pool.json`, `.items.json`, `.research.json`) sit beside them, are not part of
+  the deliverable, and are overwritten each run. A `[prov:secondary]` item's record names `primaryStatus` and,
+  when a primary was located, `locatedPrimaryUrl`; the gate checks it when given `--research`.
 - The chat reply summarises the digest's content rather than pointing at a path.
 
 ---

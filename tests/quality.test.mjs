@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseItems, parseArgs, check, main, scopedMinItems, plannedDomains, registeredOutlet, FEATURED_STANDIN } from '../scripts/check-quality.mjs';
+import { parseItems, parseArgs, check, main, scopedMinItems, plannedDomains, registeredOutlet, normalizeUrl, watchCapDisclosure, FEATURED_STANDIN } from '../scripts/check-quality.mjs';
 import { readConfig } from '../scripts/lib/mdtable.mjs';
 
 const scratch = () => mkdtempSync(join(tmpdir(), 'tech-radar-gate-'));
@@ -1178,4 +1178,179 @@ test('the gate passes an unclosed resource tag and a doubly encoded style URL', 
     '<html><body><div style="background:url(data:image/png;base64,AAAA)">x</div></body></html>');
   assert.deepEqual(check(good, config, plan, { htmlPath: benign }).failures, [],
     'a benign inline style still passes the gate');
+});
+
+// --- quick-fix 2026-12-28: capped watch disclosure, URL dedupe, secondary provenance ---
+
+const watchConfig = (cap, withPhotonics = true) => ({
+  ...config,
+  settings: { ...settings, watch_notable_max: cap },
+  domains: withPhotonics
+    ? [...config.domains, { key: 'photonics', domain: 'Photonics', label_zh: '光子学', tier: 'watch' }]
+    : config.domains,
+});
+const watchDigest = good
+  .replace(
+    '## Watch domains — quiet\nQuantum technologies (scanned, nothing notable)',
+    '## Watch domains — notable this week\n### Quantum technologies · 量子技术\n'
+      + '- **A watch story shipped** — Why it matters. [src:Hugging Face blog 2026-09-20](https://huggingface.co/blog/w) [prov:primary] #new\n\n'
+      + '## Watch domains — quiet\nPhotonics (scanned, nothing notable)',
+  );
+
+test('a full watch budget with a quiet watch domain requires the cap disclosure sentence', () => {
+  const missing = check(watchDigest, watchConfig(1), plan).failures.join('\n');
+  assert.match(missing, /watch_notable_max 1/);
+  assert.match(missing, /Watch-tier coverage is capped at 1 item per run/);
+  const disclosed = watchDigest.replace(
+    'Photonics (scanned, nothing notable)',
+    'Photonics (scanned, nothing notable)\n' + watchCapDisclosure(1),
+  );
+  assert.deepEqual(check(disclosed, watchConfig(1), plan).failures, []);
+});
+
+test('the watch cap disclosure is not required below the cap, with no quiet watch domain, or in the coverage note only', () => {
+  assert.deepEqual(check(watchDigest, watchConfig(2), plan).failures, [], 'below the cap no cut is possible');
+  const noQuiet = watchDigest
+    .replace(
+      '## Watch domains — quiet\nPhotonics (scanned, nothing notable)',
+      '## Watch domains — quiet\nNone.',
+    );
+  assert.deepEqual(check(noQuiet, watchConfig(1, false), plan).failures, [], 'no quiet domain, nothing to explain');
+  const inNote = watchDigest.replace('## Coverage note\n', '## Coverage note\n' + watchCapDisclosure(1) + '\n');
+  assert.match(check(inNote, watchConfig(1), plan).failures.join('\n'), /watch_notable_max 1/,
+    'the sentence belongs in the quiet section, not only the coverage note');
+});
+
+test('the watch cap disclosure names the configured number and tolerates case and wrapping', () => {
+  const wrong = watchDigest.replace(
+    'Photonics (scanned, nothing notable)',
+    'Photonics (scanned, nothing notable)\n' + watchCapDisclosure(8),
+  );
+  assert.match(check(wrong, watchConfig(1), plan).failures.join('\n'), /watch_notable_max 1/);
+  const wrapped = watchDigest.replace(
+    'Photonics (scanned, nothing notable)',
+    'Photonics (scanned, nothing notable)\n'
+      + 'watch-tier   coverage is capped at 1 item per run,\n'
+      + 'so these domains are listed here whether they were quiet or their in-window material did not fit',
+  );
+  assert.deepEqual(check(wrapped, watchConfig(1), plan).failures, [], 'case, wrapping and the final period are tolerant');
+});
+
+test('normalizeUrl ignores host case, a leading www, a default port, a trailing slash and a fragment', () => {
+  assert.equal(
+    normalizeUrl('https://www.Example.com:443/a/b/?x=1#frag'),
+    normalizeUrl('https://example.com/a/b?x=1'),
+  );
+  assert.notEqual(
+    normalizeUrl('https://example.com/a?id=1'),
+    normalizeUrl('https://example.com/a?id=2'),
+  );
+  assert.notEqual(
+    normalizeUrl('http://example.com/a'),
+    normalizeUrl('https://example.com/a'),
+  );
+});
+
+test('two items citing the same URL under different headlines fail as a duplicate cited URL', () => {
+  const sameUrl = good.replace(
+    '## Watch domains — quiet',
+    '- **A different headline for the same page** — Why it matters. '
+      + '[src:Hugging Face blog 2026-09-20](https://huggingface.co/blog/x) [prov:primary] #followup\n\n'
+      + '## Watch domains — quiet',
+  );
+  const result = check(sameUrl, config, plan);
+  assert.match(result.failures.join('\n'), /duplicate cited URL/);
+  assert.equal(result.failures.filter((f) => /duplicate cited URL/.test(f)).length, 1, 'named once');
+  const variants = good.replace(
+    '## Watch domains — quiet',
+    '- **A different headline for the same page** — Why it matters. '
+      + '[src:Hugging Face blog 2026-09-20](https://www.HuggingFace.co:443/blog/x/#top) [prov:primary] #followup\n\n'
+      + '## Watch domains — quiet',
+  );
+  assert.match(check(variants, config, plan).failures.join('\n'), /duplicate cited URL/,
+    'URL normalization variants are one duplicate');
+  const distinctQuery = good.replace(
+    '## Watch domains — quiet',
+    '- **A different page** — Why it matters. '
+      + '[src:Hugging Face blog 2026-09-20](https://huggingface.co/blog/x?id=2) [prov:primary] #followup\n\n'
+      + '## Watch domains — quiet',
+  );
+  assert.doesNotMatch(check(distinctQuery, config, plan).failures.join('\n'), /duplicate cited URL/);
+});
+
+const secondaryDigest = good.replace('[prov:primary]', '[prov:secondary]');
+const secondaryRecord = {
+  title: 'A model shipped', domain: 'AI / LLM', primaryUrl: 'https://huggingface.co/blog/x',
+  marker: 'secondary', why: 'the primary is paywalled', primaryStatus: 'paywalled',
+  locatedPrimaryUrl: 'https://primary.example/model',
+};
+
+test('a [prov:secondary] item passes with a valid research record and fails without one', () => {
+  assert.deepEqual(check(good, config, plan, { research: [] }).failures, [],
+    'a primary item needs no secondary record');
+  assert.match(check(secondaryDigest, config, plan, { research: [] }).failures.join('\n'),
+    /\[prov:secondary\] item has no record in the research artifact/);
+  assert.deepEqual(check(secondaryDigest, config, plan, { research: [secondaryRecord] }).failures, []);
+  for (const status of ['unreadable', 'paywalled']) {
+    assert.deepEqual(check(secondaryDigest, config, plan, {
+      research: [{ ...secondaryRecord, primaryStatus: status }],
+    }).failures, [], status + ' with a located primary URL passes');
+  }
+  assert.deepEqual(check(secondaryDigest, config, plan, {
+    research: [{ ...secondaryRecord, primaryStatus: 'does-not-exist', locatedPrimaryUrl: null }],
+  }).failures, [], 'does-not-exist carries no located primary URL');
+  assert.deepEqual(check(secondaryDigest, config, plan, {
+    research: [{ ...secondaryRecord, primaryUrl: 'https://www.HuggingFace.co:443/blog/x/' }],
+  }).failures, [], 'records match the cited URL after normalization');
+});
+
+test('a research record that says a primary was retrievable fails a [prov:secondary] item', () => {
+  const retrieved = check(secondaryDigest, config, plan, {
+    research: [{ ...secondaryRecord, primaryStatus: 'retrieved' }],
+  }).failures.join('\n');
+  assert.match(retrieved, /primary was retrievable/);
+  assert.match(retrieved, /https:\/\/primary\.example\/model/);
+  assert.match(check(secondaryDigest, config, plan, {
+    research: [{ ...secondaryRecord, primaryStatus: 'unknown' }],
+  }).failures.join('\n'), /expected paywalled, unreadable or does-not-exist/);
+  assert.match(check(secondaryDigest, config, plan, {
+    research: [{ ...secondaryRecord, locatedPrimaryUrl: null }],
+  }).failures.join('\n'), /must carry locatedPrimaryUrl/);
+  assert.match(check(secondaryDigest, config, plan, {
+    research: [{ ...secondaryRecord, primaryStatus: 'does-not-exist' }],
+  }).failures.join('\n'), /does-not-exist but carries locatedPrimaryUrl/);
+});
+
+test('the gate CLI reads --research defensively and checks secondary records through it', () => {
+  const dir = scratch();
+  const mdPath = join(dir, 'digest.md');
+  const planPath = join(dir, 'plan.json');
+  writeFileSync(mdPath, secondaryDigest);
+  writeFileSync(planPath, JSON.stringify(plan));
+  const base = [mdPath, '--plan', planPath, '--config', join(REPO, 'tests', 'fixtures', 'digest', 'config')];
+  const missing = gateCli([...base, '--research', join(dir, 'missing.json')]);
+  assert.equal(missing.code, 2);
+  assert.match(missing.out, /cannot read research/);
+  const bad = join(dir, 'bad.json');
+  writeFileSync(bad, '{not json');
+  assert.match(gateCli([...base, '--research', bad]).out, /cannot parse research/);
+  const arr = join(dir, 'obj.json');
+  writeFileSync(arr, '{}');
+  const notArray = gateCli([...base, '--research', arr]);
+  assert.equal(notArray.code, 2);
+  assert.match(notArray.out, /is not an array/);
+  const entryBad = join(dir, 'entry.json');
+  writeFileSync(entryBad, '[1]');
+  const badEntry = gateCli([...base, '--research', entryBad]);
+  assert.equal(badEntry.code, 2);
+  assert.match(badEntry.out, /entry 0 is not an object/);
+  const valid = join(dir, 'valid.json');
+  writeFileSync(valid, JSON.stringify([secondaryRecord]));
+  const passing = gateCli([...base, '--research', valid]);
+  assert.equal(passing.code, 0, passing.out);
+  const retrieved = join(dir, 'retrieved.json');
+  writeFileSync(retrieved, JSON.stringify([{ ...secondaryRecord, primaryStatus: 'retrieved' }]));
+  const failing = gateCli([...base, '--research', retrieved]);
+  assert.equal(failing.code, 5);
+  assert.match(failing.out, /primary was retrievable/);
 });

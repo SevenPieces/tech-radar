@@ -211,7 +211,13 @@ changes. A pass may not invent: a field without a fetched source stays empty and
 
 ### 5. Synthesise
 
-Dedupe across passes by story key; resolve contradictions by showing both (see `reference/evidence.md`); rank
+Dedupe across passes by the normalised cited URL — one source URL is one story even when two passes headline
+it differently; the URL is normalised by ignoring scheme and host case, a leading `www.`, a default port, a
+trailing slash and a fragment. Two different artefacts reporting one event are one story too: cite the primary
+artefact, use the other as `[alt:]` corroboration or drop it, and record the choice in `.research.json`'s `why`;
+when they disagree, show both. The state's story key is computed at merge time from the final headline and host
+and decides `#new` versus `#followup`; it is not the synthesis dedupe key. Resolve contradictions by showing
+both (see `reference/evidence.md`); rank
 within the budget; select a featured deep dive only when the week warrants one — the criterion is in **The
 evidence bar**; enforce the per-domain ceilings and the total budget from `config/settings.md`. **The total
 budget is the constraint the allocation has to satisfy: a digest must meet its run's completeness floor however
@@ -234,7 +240,11 @@ re-collect. Write
 `tech-radar-YYYY-MM-DD.md` strictly in the grammar of `reference/output-contract.md` — every item either on one
 line or on a headline line followed by indented continuation lines, with the headline and em dash on the item
 line; a dated citation, exactly one provenance marker, exactly one of `#new` or `#followup`, a quiet core domain
-that keeps its heading and says so, and one quiet line naming every watch domain that produced nothing. The
+that keeps its heading and says so, and one quiet line naming every watch domain that produced nothing. When the
+shipped watch items reach `watch_notable_max` and at least one covered watch domain is quiet, the quiet line also
+carries the fixed disclosure sentence `Watch-tier coverage is capped at <n> item(s) per run, so these domains
+are listed here whether they were quiet or their in-window material did not fit.` with `<n>` from
+`config/settings.md` (singular `item` when `<n>` is 1). The
 header's `<n> domains scanned` counts the domains in the run's scope — the keys of `plan.perDomain` — and `<m>`
 counts the shipped items, so the header agrees with the scoping the gate applies. The Coverage note carries
 that label verbatim **and states what the cap skipped, quoted from the plan rather than recomputed**:
@@ -252,7 +262,10 @@ Then write two run artifacts beside the digest. `$DIR/.items.json` is the merge 
 item carrying `title`, `domain` (**the catalogue key** — `ai-llm`, not `AI / LLM`), `outlet`, `primaryUrl`,
 `flags` and `watch`. `$DIR/.research.json` is the provenance trail for what the research passes found: one record
 per item giving where it came from (the pool, or the pass that found it by reading), the URL it was read from, the
-marker, and the one-line reason it is in the digest. A collector candidate is not the same thing as a researched
+marker, and the one-line reason it is in the digest. A `[prov:secondary]` record also carries `primaryStatus`
+(`paywalled`, `unreadable` or `does-not-exist`) and `locatedPrimaryUrl` when a primary was located; `retrieved`
+records a primary the run could reach and is forbidden with a secondary marker — cite that primary or drop the
+item. A collector candidate is not the same thing as a researched
 item: the pool can only account for what a script fetched, so without this file an item found by reading leaves
 nothing but its digest line and no later run can tell why it was included.
 
@@ -261,11 +274,13 @@ nothing but its digest line and no later run can tell why it was included.
 ```sh
 node scripts/render-html.mjs "$DIR/tech-radar-YYYY-MM-DD.md" --out "$DIR/tech-radar-YYYY-MM-DD.html"
 node scripts/check-quality.mjs "$DIR/tech-radar-YYYY-MM-DD.md" --plan "$DIR/.plan.json" \
-  --pool "$DIR/.pool.json" --html "$DIR/tech-radar-YYYY-MM-DD.html"
+  --pool "$DIR/.pool.json" --research "$DIR/.research.json" --html "$DIR/tech-radar-YYYY-MM-DD.html"
 ```
 
 `--pool` is the pool the collector wrote, and it is what lets the gate check the `Collector notices: <n>` line
-against the notices the run actually recorded. Every script finds its own configuration wherever you are, so none
+against the notices the run actually recorded. `--research` is the provenance trail, and it lets the gate check
+that every `[prov:secondary]` item records a permitted unretrievable primary rather than a retrievable one. Every
+script finds its own configuration wherever you are, so none
 of these commands needs `--config`. The gate
 prints one line per violation and then `QUALITY: PASS` or `QUALITY: FAIL (n)`. Exit 5 means the digest
 does not ship: fix the digest, never the gate, and run it again. Warnings do not fail the run but they are read —
@@ -281,7 +296,8 @@ were quiet — not merely the path. State the window and whether the cap was hit
 
 - **Exactly one provenance marker on every item**: `[prov:primary]` when the artifact itself was retrieved (a
   release, paper, specification, advisory, changelog or official post); `[prov:secondary]` for a reputable report
-  of it, only when no primary is retrievable because it is paywalled, unreadable or does not exist;
+  of it, only when no primary is retrievable because it is paywalled, unreadable or does not exist — and its
+  `.research.json` record carries `primaryStatus` and, when one was located, `locatedPrimaryUrl`;
   `[prov:preprint]` for arXiv or equivalent unreviewed work, never stated as established; `[prov:vendor-claim]`
   for vendor or project marketing, reported as a claim and not as a result.
 - **`[src:OUTLET DATE](url)` names the source you are citing; the marker classifies that source's page.** The two
@@ -340,7 +356,7 @@ status is stated in prose beside its `[alt:]` link, never as a second marker.
 
 ```sh
 node scripts/check-quality.mjs "$DIR/tech-radar-YYYY-MM-DD.md" --plan "$DIR/.plan.json" \
-  --html "$DIR/tech-radar-YYYY-MM-DD.html"
+  --pool "$DIR/.pool.json" --research "$DIR/.research.json" --html "$DIR/tech-radar-YYYY-MM-DD.html"
 ```
 
 Exit 0 is the only shipping state. The gate fails the run when an item lacks a citation or a date, or dates
@@ -348,9 +364,12 @@ outside the window; when an item does not carry exactly one provenance marker or
 `#followup`; when an item cites a discovery-only host; when a domain exceeds `core_max_items` or
 `watch_max_items`, or when watch items exceed `watch_notable_max`; when the total falls below the run's
 completeness floor or above `total_max_items`; when a core domain is missing its heading; when two items share a story
-key; when a Chinese-registered source produces a Latin-only item or a domain heading is missing its bilingual
+key or cite the same normalised URL; when a Chinese-registered source produces a Latin-only item or a domain heading is missing its bilingual
 label; when the Coverage note does not contain the header's window label verbatim; when a watch domain that
-produced nothing is absent from the quiet line; or when the HTML references an external asset.
+produced nothing is absent from the quiet line, or when the watch-notable budget is full and a quiet watch
+domain exists but the quiet line lacks the fixed cap-disclosure sentence; when a `[prov:secondary]` item lacks a
+valid research record (or records a retrievable primary) under `--research`; or when the HTML references an
+external asset.
 
 **The featured section follows `deep_dive`.** `always` requires a `## Featured this week` section in every digest,
 and its absence fails the run. `when-warranted` leaves the choice to the week — but a digest that carries no
@@ -406,7 +425,13 @@ One line each, written against the failures the skill exists to prevent:
 - **A vendor claim, a preprint or a paywalled headline presented as content.** Mark it, write it as a claim, or
   drop it; the per-domain hype rule is not optional in the domains it names.
 - **Quiet domains padded to look complete, or dropped silently.** A core domain keeps its heading and says it was
-  quiet; every watch domain that produced nothing is named on the quiet line, and the gate checks both.
+  quiet; every watch domain that produced nothing is named on the quiet line, and the gate checks both. When
+  the watch budget is full, the quiet line also carries the fixed cap-disclosure sentence so a capped domain is
+  never reported as genuinely quiet.
+- **Two passes returning one URL under two headlines.** The gate fails duplicate cited URLs as well as duplicate
+  story keys; the same event from two different artefacts is one story, not two items.
+- **A `[prov:secondary]` marker with no recorded reason.** Its `.research.json` record names `primaryStatus`
+  and, when a primary was located, `locatedPrimaryUrl`; a retrievable primary fails the gate.
 - **An item count that is a function of how the model felt.** The ceilings and the total budget come from
   `config/settings.md`, and the gate fails a run that leaves the budget.
 - **An allocation that meets `core_max_items` per domain but misses the run's completeness floor.** On a week

@@ -110,7 +110,8 @@ in a script:
   release, paper, specification, advisory, changelog or official post); `[prov:secondary]` for a reputable
   report of it, only when no primary is retrievable; `[prov:preprint]` for arXiv or equivalent unreviewed
   work, never stated as established; `[prov:vendor-claim]` for vendor or project marketing, reported as a
-  claim and not as a result.
+  claim and not as a result. A secondary item's `.research.json` record names `primaryStatus` and, when a
+  primary was located, `locatedPrimaryUrl`; the gate checks it when passed `--research`.
 - **A dated citation on every item**, out to the primary source, with an optional `[alt:OUTLET](url)` for
   corroboration. An item that cannot be dated is dropped, never approximated.
 - **Discovery-only surfaces are for finding stories, never for citing them.** Hacker News, Lobsters, Reddit,
@@ -125,6 +126,9 @@ in a script:
 - **Nothing is invented, estimated or padded.** A quiet week is reported as quiet: a quiet core domain keeps
   its heading and says so, every quiet watch domain is named on the quiet line, and a failing item is dropped
   rather than repaired.
+- **One item per story.** Synthesis dedupes by the normalised cited URL and the gate refuses duplicate cited
+  URLs and duplicate story keys; two artefacts describing one event are one story. When the watch-notable
+  budget is full, the quiet line carries the fixed cap-disclosure sentence.
 
 `reference/evidence.md` is the detail behind all five; the mechanical parts are enforced by
 `scripts/check-quality.mjs`.

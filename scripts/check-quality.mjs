@@ -14,6 +14,7 @@ import { externalAssets } from './lib/assets.mjs';
 const CONFIG_DIR = fileURLToPath(new URL('../config/', import.meta.url));
 
 const USAGE = `usage: check-quality.mjs <input.md> --plan <plan.json> [--config <dir>] [--html <path>]
+                          [--pool <path>] [--research <path>]
 
   <input.md>        the digest Markdown to check
   --plan <path>     required: the JSON that 'update-state.mjs plan' prints
@@ -22,9 +23,11 @@ const USAGE = `usage: check-quality.mjs <input.md> --plan <plan.json> [--config 
   --html <path>     the rendered HTML, checked for external assets
   --pool <path>     the collector pool JSON; when given, the coverage note must
                     carry the line "Collector notices: <n>" with the pool's count
+  --research <path> the .research.json provenance trail; when given, every
+                    [prov:secondary] item must carry a valid primaryStatus record
   -h, --help        print this usage and exit
 
-Exit codes: 0 quality gate passed, 2 input, plan, config, --html or --pool file not
+Exit codes: 0 quality gate passed, 2 input, plan, config, --html, --pool or --research file not
 found, unreadable or not what it claims to be, 5 the gate failed.`;
 
 // Design 4.3 gives a quiet week a recorded stand-in line, so a reader can tell
@@ -372,6 +375,21 @@ export function registeredOutlet(outlet, sources) {
     }));
 }
 
+export function normalizeUrl(url) {
+  try {
+    const u = new URL(String(url ?? '').trim());
+    const host = u.host.replace(/^www\./i, '');
+    const path = u.pathname.replace(/\/+$/, '') || '/';
+    return `${u.protocol}//${host}${path}${u.search}`;
+  } catch {
+    return String(url ?? '').trim();
+  }
+}
+
+export function watchCapDisclosure(n) {
+  return `Watch-tier coverage is capped at ${n} ${n === 1 ? 'item' : 'items'} per run, so these domains are listed here whether they were quiet or their in-window material did not fit.`;
+}
+
 // The language rule applies when the citation names a Chinese-registered source.
 // It matches a whole alternative name (or its leading token as a whole word), not a
 // substring: a substring test misses a short-form citation such as 'Qwen' for the row
@@ -404,6 +422,14 @@ export function check(md, config, plan, opts = {}) {
   const tierOf = Object.fromEntries(config.domains.map((d) => [d.domain, d.tier]));
   const perDomain = {};
   let watchItems = 0;
+  const researchByUrl = new Map();
+  if (Array.isArray(opts.research)) {
+    for (const record of opts.research) {
+      if (record && typeof record === 'object' && !Array.isArray(record) && typeof record.primaryUrl === 'string') {
+        researchByUrl.set(normalizeUrl(record.primaryUrl), record);
+      }
+    }
+  }
 
   for (const it of items) {
     if (!it.src) { failures.push(`line ${it.line}: item has no [src:OUTLET DATE](url)`); continue; }
@@ -427,6 +453,24 @@ export function check(md, config, plan, opts = {}) {
     if (isDiscoveryOnly(it.src.url, hosts)) failures.push(`line ${it.line}: discovery-only host ${hostOf(it.src.url)} may not be cited`);
     if (zhSourceCited(it.src.outlet, config) && !it.cjk) {
       failures.push(`line ${it.line}: language rule — Chinese source ${it.src.outlet} produced a Latin-only item`);
+    }
+    if (opts.research && it.prov.length === 1 && it.prov[0] === 'secondary') {
+      const record = researchByUrl.get(normalizeUrl(it.src.url));
+      if (!record) {
+        failures.push(`line ${it.line}: [prov:secondary] item has no record in the research artifact; record primaryStatus (paywalled, unreadable or does-not-exist) and locatedPrimaryUrl when a primary was located`);
+      } else {
+        const status = String(record.primaryStatus ?? '').trim().toLowerCase();
+        const located = typeof record.locatedPrimaryUrl === 'string' ? record.locatedPrimaryUrl.trim() : '';
+        if (status === 'retrieved') {
+          failures.push(`line ${it.line}: [prov:secondary] cites ${it.src.outlet} although a primary was retrievable${located ? ` at ${located}` : ''}; cite the primary or drop the item`);
+        } else if (!['paywalled', 'unreadable', 'does-not-exist'].includes(status)) {
+          failures.push(`line ${it.line}: research record for [prov:secondary] item has primaryStatus ${JSON.stringify(record.primaryStatus)}; expected paywalled, unreadable or does-not-exist`);
+        } else if (status === 'does-not-exist' && located) {
+          failures.push(`line ${it.line}: research record for [prov:secondary] item says does-not-exist but carries locatedPrimaryUrl ${located}`);
+        } else if ((status === 'paywalled' || status === 'unreadable') && !located) {
+          failures.push(`line ${it.line}: research record for [prov:secondary] item with primaryStatus ${status} must carry locatedPrimaryUrl`);
+        }
+      }
     }
     perDomain[it.domain] = (perDomain[it.domain] ?? 0) + 1;
     if (tierOf[it.domain] === 'watch') watchItems += 1;
@@ -474,15 +518,22 @@ export function check(md, config, plan, opts = {}) {
 
   const keys = new Map();
   const named = new Set();
+  const urls = new Map();
+  const namedUrls = new Set();
   for (const it of items) {
     if (!it.src) continue;
     const k = dedupeKey(it.title, it.src.url);
-    if (!keys.has(k)) { keys.set(k, it.line); continue; }
-    // One violation per story key: a run of items that all collapse into the same story
-    // is named once, against the earlier line the group first appeared on.
-    if (named.has(k)) continue;
-    named.add(k);
-    failures.push(`line ${it.line}: duplicate story key ${k} with line ${keys.get(k)}`);
+    if (!keys.has(k)) { keys.set(k, it.line); } else if (!named.has(k)) {
+      // One violation per story key: a run of items that all collapse into the same story
+      // is named once, against the earlier line the group first appeared on.
+      named.add(k);
+      failures.push(`line ${it.line}: duplicate story key ${k} with line ${keys.get(k)}`);
+    }
+    const u = normalizeUrl(it.src.url);
+    if (!urls.has(u)) { urls.set(u, it.line); } else if (!namedUrls.has(u)) {
+      namedUrls.add(u);
+      failures.push(`line ${it.line}: duplicate cited URL ${u} with line ${urls.get(u)}`);
+    }
   }
 
   // Design 4.4: a quiet core domain keeps its heading with an explicit quiet line,
@@ -547,10 +598,20 @@ export function check(md, config, plan, opts = {}) {
   const quiet = findSection(md, (title) => isWatchNotableSection(title) === false
     && /^watch\s+domains\b/i.test(title.trim()) && /\bquiet\b/i.test(title));
   const quietText = quiet ? quiet.text : '';
-  for (const d of config.domains.filter((x) => x.tier === 'watch' && covered(x))) {
-    const produced = perDomain[d.domain] ?? 0;
-    if (produced === 0 && !quietText.includes(d.domain)) {
+  const quietWatch = config.domains
+    .filter((x) => x.tier === 'watch' && covered(x))
+    .filter((d) => (perDomain[d.domain] ?? 0) === 0);
+  for (const d of quietWatch) {
+    if (!quietText.includes(d.domain)) {
       failures.push(`quiet line: watch domain ${d.domain} is absent from both the digest and the quiet line`);
+    }
+  }
+  const watchCap = Number(s.watch_notable_max);
+  if (watchItems === watchCap && quietWatch.length > 0) {
+    const squash = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const sentence = watchCapDisclosure(watchCap);
+    if (!squash(quietText).includes(squash(sentence).replace(/\.$/, ''))) {
+      failures.push(`quiet line: watch domains contributed ${watchItems} items, at watch_notable_max ${watchCap}, so the quiet line must carry "${sentence}"`);
     }
   }
   const htmlPath = opts.htmlPath;
@@ -586,8 +647,8 @@ export function check(md, config, plan, opts = {}) {
 }
 
 export function parseArgs(argv) {
-  const known = new Set(['--plan', '--config', '--html', '--pool']);
-  const out = { input: null, plan: null, config: CONFIG_DIR, html: null, pool: null };
+  const known = new Set(['--plan', '--config', '--html', '--pool', '--research']);
+  const out = { input: null, plan: null, config: CONFIG_DIR, html: null, pool: null, research: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (!a.startsWith('--')) {
@@ -606,6 +667,7 @@ export function parseArgs(argv) {
     else if (a === '--config') out.config = v;
     else if (a === '--html') out.html = v;
     else if (a === '--pool') out.pool = v;
+    else if (a === '--research') out.research = v;
   }
   return out;
 }
@@ -713,6 +775,39 @@ export function main(argv = process.argv.slice(2)) {
       return 2;
     }
   }
+  // The provenance trail is read defensively like the pool: a missing or malformed
+  // research file is an input error, never a silently disabled secondary-citation check.
+  let research = null;
+  if (opts.research) {
+    let raw;
+    try {
+      raw = readFileSync(opts.research, 'utf8');
+    } catch (err) {
+      console.error(`check-quality: cannot read research ${opts.research}: ${err.message}`);
+      process.exitCode = 2;
+      return 2;
+    }
+    try {
+      research = JSON.parse(raw);
+    } catch (err) {
+      console.error(`check-quality: cannot parse research ${opts.research}: ${err.message}`);
+      process.exitCode = 2;
+      return 2;
+    }
+    if (!Array.isArray(research)) {
+      console.error(`check-quality: research ${opts.research} is not an array`);
+      process.exitCode = 2;
+      return 2;
+    }
+    for (let i = 0; i < research.length; i += 1) {
+      const entry = research[i];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        console.error(`check-quality: research ${opts.research} entry ${i} is not an object`);
+        process.exitCode = 2;
+        return 2;
+      }
+    }
+  }
   let config;
   try {
     config = readConfig(opts.config);
@@ -737,7 +832,7 @@ export function main(argv = process.argv.slice(2)) {
     process.exitCode = 2;
     return 2;
   }
-  const { failures, warnings } = check(md, config, plan, { htmlPath: opts.html, pool });
+  const { failures, warnings } = check(md, config, plan, { htmlPath: opts.html, pool, research });
   for (const w of warnings) console.log(`warning: ${w}`);
   for (const f of failures) console.log(`FAIL: ${f}`);
   console.log(failures.length ? `QUALITY: FAIL (${failures.length})` : 'QUALITY: PASS');

@@ -13,7 +13,7 @@ Exactly one marker per item — never zero, never two. The gate counts them and 
 | Marker | Use it when | Discipline |
 |---|---|---|
 | `[prov:primary]` | The artifact itself was retrieved: a release note, paper, specification, advisory, changelog, commit, or an official lab or vendor post. | This is the default for machine-readable material, which is what the collector gathers. |
-| `[prov:secondary]` | A reputable report *of* the artifact, allowed only when no primary is retrievable — the primary is paywalled, unreadable, or does not exist. | Never a convenience choice. If a primary exists and was merely inconvenient to open, the item waits or is dropped. |
+| `[prov:secondary]` | A reputable report *of* the artifact, allowed only when no primary is retrievable — the primary is paywalled, unreadable, or does not exist. | Never a convenience choice. If a primary exists and was merely inconvenient to open, the item waits or is dropped. The `.research.json` record names `primaryStatus` (`paywalled`, `unreadable` or `does-not-exist`) and `locatedPrimaryUrl` when a primary was located; a recorded `retrieved` primary fails the gate under `--research`. |
 | `[prov:preprint]` | arXiv or an equivalent unreviewed listing. | Never stated as established. Write "reports", "claims", "preprint" — not "researchers proved" or "has been shown". |
 | `[prov:vendor-claim]` | Vendor or project marketing: a capability claim, a benchmark the vendor ran, a roadmap date. | Reported as a claim and never as a result, whatever the wording of the press release. |
 
@@ -84,6 +84,15 @@ measurements, a vendor and an independent test disagreeing — **show both and r
 citations on the item, each with its own outlet and date, and say plainly that they disagree. Do not pick a
 winner, do not average, do not omit the weaker source, and do not soften both into a claim that satisfies
 nobody. A visible contradiction is information; a resolved one is usually an invention.
+
+## One event, two artefacts
+
+Two different artefacts that describe one event — a laboratory's statement and a regulator's account of it,
+for example — are **one story**, not two items. Cite the primary artefact as `[src:OUTLET DATE](url)`, use the
+other as `[alt:OUTLET](url)` corroboration or drop it if it adds nothing, and record the choice in the item's
+`.research.json` `why`. The synthesis key is the normalised cited URL, and the state's title-plus-host story
+key remains the merge identity; the gate fails duplicate cited URLs and duplicate story keys, and it cannot
+judge whether two URLs describe one event. That judgement belongs to the synthesis pass.
 
 ## Drop, don't repair
 

@@ -132,6 +132,11 @@ A key already present in `items` means the story was seen before: the merge retu
 increments `timesSeen`. A key not present returns `status: "new"`. That result — not the model's memory — is
 what decides `#new` versus `#followup` in the digest.
 
+The story key is the state's merge identity and is computed from the final headline at merge time; it is not
+the synthesis dedupe key. Synthesis dedupes across passes by the normalised cited URL, which is computable
+before the headline is fixed, and treats two artefacts reporting one event as one story
+(`reference/output-contract.md` §Duplicate stories and cited URLs).
+
 ## Watermarks: weekly, catch-up and focus
 
 - **Weekly** (`update` with no `--domains`): covers every configured domain, advances every watermark, and is
