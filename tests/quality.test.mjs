@@ -110,6 +110,21 @@ test('a Chinese-registry source producing a Latin-only item fails', () => {
   assert.match(check(bad, zh, plan).failures.join('\n'), /language rule/);
 });
 
+test('a research-cited Chinese outlet from the real registry applies the language rule', () => {
+  const REAL = readConfig(join(REPO, 'config') + '/');
+  const REAL_PLAN = {
+    ...plan,
+    perDomain: { 'ai-llm': { since: plan.window.since, until: plan.window.until } },
+  };
+  const bad = good.replace('Hugging Face blog', '证券时报');
+  assert.match(check(bad, REAL, REAL_PLAN).failures.join('\n'), /language rule/);
+  const chinese = good
+    .replace('**A model shipped**', '**某实验室发布了新模型**')
+    .replace('Why it matters.', '这次更新改变了许可条款。')
+    .replace('Hugging Face blog', '证券时报');
+  assert.deepEqual(check(chinese, REAL, REAL_PLAN).failures, []);
+});
+
 // Regression test: the coverage-note rule used md.includes(label),
 // which the header line also satisfies, so a drifted coverage note passed. Only
 // the coverage-note section may satisfy the rule, even though the header still
@@ -522,6 +537,46 @@ test('an item whose domain the plan does not cover is judged by the global windo
   };
   const dated = good.replace('2026-09-20', '2026-09-18');
   assert.deepEqual(check(dated, config, watchOnly).failures, []);
+});
+
+test('the window day is compared in the configured timezone, not the UTC day', () => {
+  const tzPlan = {
+    window: { since: '2026-09-20T23:00:00Z', until: '2026-09-23T00:00:00Z' },
+    label: plan.label,
+  };
+  assert.match(check(good, config, tzPlan).failures.join('\n'),
+    /line 8: published 2026-09-20 is before the window/, 'local window day is 2026-09-21');
+  assert.deepEqual(check(good.replace('2026-09-20', '2026-09-21'), config, tzPlan).failures, []);
+});
+
+test('a same-day item is admissible even when its source timestamp is before the window instant', () => {
+  const boundary = {
+    window: { since: '2026-09-20T09:18:51.592Z', until: '2026-09-23T00:00:00Z' },
+    label: plan.label,
+  };
+  assert.deepEqual(check(good, config, boundary).failures, []);
+});
+
+test('the gate refuses a missing or unusable timezone setting as a configuration error', () => {
+  const dir = scratch();
+  const cfg = join(dir, 'config');
+  cpSync(join(REPO, 'tests', 'fixtures', 'digest', 'config'), cfg, { recursive: true });
+  const settingsPath = join(cfg, 'settings.md');
+  const original = readFileSync(settingsPath, 'utf8').split('\n');
+  const mdPath = join(dir, 'digest.md');
+  const planPath = join(dir, 'plan.json');
+  writeFileSync(mdPath, good);
+  writeFileSync(planPath, JSON.stringify(plan));
+  const missing = original.filter((line) => !/^\|\s*timezone\s*\|/.test(line));
+  writeFileSync(settingsPath, missing.join('\n'));
+  const noTz = gateCli([mdPath, '--plan', planPath, '--config', cfg]);
+  assert.equal(noTz.code, 2, noTz.out);
+  assert.match(noTz.out, /timezone/);
+  const badTz = original.map((line) => (/^\|\s*timezone\s*\|/.test(line) ? '| timezone | Not/AZone | x |' : line));
+  writeFileSync(settingsPath, badTz.join('\n'));
+  const unusable = gateCli([mdPath, '--plan', planPath, '--config', cfg]);
+  assert.equal(unusable.code, 2, unusable.out);
+  assert.match(unusable.out, /timezone/);
 });
 
 // The deep_dive setting, all six combinations, including the stand-in rule:

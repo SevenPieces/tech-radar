@@ -223,6 +223,10 @@ function validateItems(items) {
     if (typeof item.primaryUrl !== 'string' || item.primaryUrl.trim() === '') {
       throw fail(`item ${index} has no non-empty string primaryUrl, got ${JSON.stringify(item.primaryUrl)}`, 3);
     }
+    if (item.followupOf !== undefined
+      && (typeof item.followupOf !== 'string' || item.followupOf.trim() === '')) {
+      throw fail(`item ${index} has no non-empty string followupOf, got ${JSON.stringify(item.followupOf)}`, 3);
+    }
   });
 }
 
@@ -240,12 +244,16 @@ export function mergeRun(config, state, { items, date, entry = 'weekly', now = n
   // log's item count a lie. Unknown domains already fail the run, so this is symmetric.
   const scope = only && only.length ? new Set(only) : null;
   for (const item of items) {
-    const key = storyKey(item.title, item.primaryUrl);
+    const followupKey = item.followupOf === undefined ? null : item.followupOf.trim();
+    const key = followupKey ?? storyKey(item.title, item.primaryUrl);
     const prior = next.items[key];
     const status = prior ? 'followup' : 'new';
     const domain = resolveDomainKey(config, item.domain);
     if (scope && !scope.has(domain)) {
       throw fail(`item domain ${domain} is outside this focus run's scope (${[...scope].join(', ')})`, 3);
+    }
+    if (followupKey !== null && !prior) {
+      throw fail(`item followupOf ${JSON.stringify(followupKey)} names no story in the state`, 3);
     }
     next.items[key] = {
       key,
@@ -261,7 +269,11 @@ export function mergeRun(config, state, { items, date, entry = 'weekly', now = n
     results.push({ key, status });
     if (item.watch) {
       const found = next.watchlist.find((w) => w.key === key);
-      if (found) { found.lastSeen = now.toISOString(); found.timesSeen += 1; }
+      if (found) {
+        found.title = String(item.title);
+        found.lastSeen = now.toISOString();
+        found.timesSeen += 1;
+      }
       else {
         next.watchlist.push({
           key, title: String(item.title), firstSeen: now.toISOString(),

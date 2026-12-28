@@ -28,6 +28,7 @@ private repository, no shared state, nothing that assumes a particular operator 
 | 2026-10-16 | Revision: the notice rule tightened, so a notice records the degradation — the source, the status and the cause — and never quotes the upstream answer's text; and the settings group that described the response snippet caps now describes the bounds on candidate text and on the shaped error text. |
 | 2026-10-20 | Revision: the notice rule states its contract — the run's own credentials are never published, and credential-shaped text an upstream answer supplies is cleaned on a best-effort basis, with the accepted exceptions recorded in `reference/accepted-limits.md`, and the architecture tree gains the register so the layout it states is complete. |
 | 2026-12-28 | Revision: synthesis dedupes by the normalised cited URL and the gate refuses two items citing the same URL, with two artefacts reporting one event treated as one story; the quiet line carries a fixed disclosure sentence when the watch-notable budget is full and a covered watch domain is quiet; a `[prov:secondary]` item needs a research-artifact record (`--research`) naming `primaryStatus` and, when a primary was located, `locatedPrimaryUrl`, and a recorded retrievable primary fails the gate. |
+| 2026-12-28 | Revision: registry language tags carry other languages such as `es` with the mechanical rule defined for `zh*` and recurring research-cited outlets registered; the window-day comparison is day-granular in the configured timezone; a curated item may name `followupOf` to upgrade an already-shipped story in place while keeping its story key and `firstSeen`. |
 
 ---
 
@@ -144,8 +145,9 @@ distinct, enforced by the reader. A catalogue without the column falls back to a
 `key` is the stable identifier used by the state file and the `--domains` flag.
 
 `config/sources.md` — the registry. Columns: `domain`, `source`, `tier`, `kind`, `lang`, `fetchable`, `note`.
-`tier` is one of primary, secondary, discovery. `lang` is `en` or `zh`, and the gate uses it to check the
-language rule. `kind` is one of release, paper, spec, advisory, registry,
+`tier` is one of primary, secondary, discovery. `lang` is a language tag such as `en`, `zh` or `es`; the
+gate's mechanical language rule applies to `zh*` rows and the written language rule covers every other tag.
+`kind` is one of release, paper, spec, advisory, registry,
 blog, feed, press. `fetchable` is yes, no or feed-only, with the probe date in `note` where it is no.
 
 `config/watchlist.md` — the collector's targets. Columns: `kind`, `target`, `domain`, `note`. `kind` is one
@@ -347,8 +349,11 @@ rules. A failing item is
 
 - `version`, `updatedAt`;
 - `domains`: per-domain `{ lastCoveredAt, lastRunAt }` watermarks, one for every configured domain;
-- `items`: keyed by story key (normalised headline plus primary host), each with `firstSeen`, `lastSeen`,
-  `timesSeen`, `domain`, `outlet`, `primaryUrl`, `flags`;
+- `items`: keyed by story key (normalised headline plus primary host, fixed when the story is first seen), each
+  with `firstSeen`, `lastSeen`, `timesSeen`, `domain`, `outlet`, `primaryUrl`, `flags`; a curated item may name
+  the story it follows (`followupOf`) to upgrade an already-shipped story — the entry keeps its key and
+  `firstSeen` and its `title`, `outlet`, `primaryUrl` and `domain` are updated to the better citation; a
+  `followupOf` that names no entry is rejected;
 - `watchlist`: unresolved developing stories, kept while they have activity and dropped four weeks after
   `firstSeen`;
 - `runs`: a short log of run date, entry point, window and item count.
@@ -462,8 +467,10 @@ The per-domain ceilings are not targets: the total budget binds, so the synthesi
 
 `check-quality.mjs` fails the digest when any of the following holds:
 
-- an item lacks a URL or a published date, or its date falls outside **its own domain's** window when the plan
-  carries one, and outside the global window otherwise;
+- an item lacks a URL or a published date, or the calendar day of its date falls outside **its own domain's**
+  window when the plan carries one, and outside the global window otherwise — the comparison is day-granular in
+  the configured timezone, so a boundary-day item is admissible even when its source timestamp falls outside
+  the window instant;
 - an item lacks exactly one provenance marker;
 - an item does not carry exactly one of `#new` or `#followup`;
 - an item cites a discovery-only host, the list being held in `config/settings.md`;

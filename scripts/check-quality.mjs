@@ -359,6 +359,13 @@ function settingsProblem(settings) {
   if (hosts.length === 0) {
     return `discovery_hosts must be a non-empty comma-separated list of host names, got ${JSON.stringify(settings?.discovery_hosts)}`;
   }
+  const timezone = String(settings?.timezone ?? '').trim();
+  try {
+    if (timezone === '') throw new RangeError('empty timezone');
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date());
+  } catch {
+    return `timezone must be a usable IANA time zone, got ${JSON.stringify(settings?.timezone)}`;
+  }
   return null;
 }
 
@@ -388,6 +395,21 @@ export function normalizeUrl(url) {
 
 export function watchCapDisclosure(n) {
   return `Watch-tier coverage is capped at ${n} ${n === 1 ? 'item' : 'items'} per run, so these domains are listed here whether they were quiet or their in-window material did not fit.`;
+}
+
+function dayInTimeZone(value, timeZone) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  let parts;
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(date);
+  } catch {
+    throw new Error(`timezone ${JSON.stringify(timeZone)} is not a usable IANA time zone`);
+  }
+  const get = (type) => parts.find((part) => part.type === type)?.value;
+  return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
 // The language rule applies when the citation names a Chinese-registered source.
@@ -436,12 +458,17 @@ export function check(md, config, plan, opts = {}) {
     const day = it.src.date.slice(0, 10);
     // A plan that carries perDomain knows when each domain was last covered, so the
     // item answers to its own domain window; a domain the plan does not cover falls
-    // back to the global window, exactly as before.
+    // back to the global window, exactly as before. The comparison is day-granular
+    // in the configured timezone: plan instants are reduced to their local calendar
+    // day, so a boundary-day item is admissible even when its source timestamp sits
+    // outside the exact window instant.
     const domainSince = plan.perDomain?.[keyOf[it.domain]]?.since ?? plan.window?.since;
-    if (domainSince && day < domainSince.slice(0, 10)) {
+    const sinceDay = domainSince ? dayInTimeZone(domainSince, s.timezone) : null;
+    if (sinceDay && day < sinceDay) {
       failures.push(`line ${it.line}: published ${day} is before the window`);
     }
-    if (plan.window?.until && day > plan.window.until.slice(0, 10)) {
+    const untilDay = plan.window?.until ? dayInTimeZone(plan.window.until, s.timezone) : null;
+    if (untilDay && day > untilDay) {
       failures.push(`line ${it.line}: published ${day} is after the window`);
     }
     if (it.prov.length !== 1) failures.push(`line ${it.line}: expected exactly one provenance marker, found ${it.prov.length}`);

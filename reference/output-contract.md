@@ -79,6 +79,14 @@ The shapes the gate matches:
 | Provenance | `\[prov:([a-z-]+)\]` | Exactly one per item. Zero or two or more is a gate failure. |
 | Status | `#(new\|followup\|developing\|watch)\b` | Exactly one of `#new` or `#followup`, always. `#developing` and `#watch` are optional and additive. |
 
+**The window check is day-granular.** The citation carries only a `YYYY-MM-DD` day; the gate reduces each
+window instant to its calendar day in the configured timezone (`timezone` in `config/settings.md`) and compares
+those days. An item dated on the window's start or end day is therefore admissible even when its source
+timestamp falls before the window instant or after it in another timezone — a same-day item from another
+timezone is admissible. An item dated on an earlier or later calendar day fails as before or after the window.
+When a source gives a finer timestamp and the boundary matters, prefer the artifact's own timestamp when
+choosing the cited date.
+
 ## Where an item line is meaningful
 
 An **item** is a bullet that sits under a domain heading — a `### ` heading inside `## Core domains` or
@@ -318,11 +326,14 @@ Four artifacts sit beside the digest, are overwritten every run, and are not par
 - `.plan.json` — the JSON `update-state.mjs plan` printed, passed to the gate as `--plan`.
 - `.pool.json` — the collector's candidate pool, with its `notices`.
 - `.items.json` — **the merge input**, a JSON array of the shipped items, one object each:
-  `{ title, domain, outlet, primaryUrl, flags, watch }`. `domain` is the catalogue **key** (`ai-llm`), because
+  `{ title, domain, outlet, primaryUrl, flags, watch, followupOf? }`. `domain` is the catalogue **key** (`ai-llm`), because
   the state stores keys; the English `domain` name from `config/domains.md` is what a `### ` heading carries. The
   merge accepts either and resolves it to the key, and rejects anything that is neither (exit 3), so a name is
   tolerated at this boundary but a typo is not. `flags` is the array of status flags for the item
-  and `watch: true` also files it on the watchlist.
+  and `watch: true` also files it on the watchlist. `followupOf` optionally names the existing story key a
+  better primary follows: the merge keeps that key and `firstSeen`, increments `timesSeen`, records the
+  `followup` result and updates the entry's `title`, `outlet`, `primaryUrl` and `domain`; a non-string, empty or
+  unknown `followupOf` exits 3.
 - `.research.json` — **the provenance trail for what the research passes found**, a JSON array with one record per
   shipped item: `{ title, domain, primaryUrl, origin, marker, why }`, where `origin` is `pool` for a collector
   candidate or the identifier of the pass that found it by reading, `marker` is the single provenance marker the

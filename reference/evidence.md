@@ -33,7 +33,9 @@ cited page is.
 Exactly one of `#new` or `#followup` on every item, decided by the state file rather than by memory: a story
 key already present in `items` is a follow-up, a key that is not is new. `#developing` and `#watch` are
 optional and additive — `#developing` for a story still moving, `#watch` for a story carried on the watchlist.
-The gate fails an item with zero or with two of `#new` and `#followup`.
+The gate fails an item with zero or with two of `#new` and `#followup`. A better primary for an already-shipped
+story is a follow-up, not new: pass its existing story key as `followupOf` in `.items.json`; the merge records
+the upgraded citation while keeping the story key and `firstSeen`.
 
 ## Discovery-only surfaces
 
@@ -105,7 +107,10 @@ defensible by you.
 ## Dating and link-only sources
 
 - Every shipped item carries `[src:OUTLET YYYY-MM-DD](https://primary)` and the date must fall inside the
-  planned window. If you cannot date it, you cannot ship it, and an approximated date is an invented one.
+  planned window. The window check is day-granular in the configured timezone: the citation carries a day, so a
+  boundary-day item — including a same-day item from another timezone whose timestamp precedes the window
+  instant — is admissible; prefer the artifact's own timestamp when choosing the cited date. If you cannot
+  date it, you cannot ship it, and an approximated date is an invented one.
 - A primary that cannot be fetched — paywalled, client-rendered, or returning a navigation shell instead of
   content — is cited **link-only**: the outlet and the date you can defend, plus `[alt:OUTLET](url)` to a
   fetchable outlet that corroborates it. It is never written up as though it had been read.

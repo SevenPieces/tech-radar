@@ -129,8 +129,11 @@ in a script:
 - **One item per story.** Synthesis dedupes by the normalised cited URL and the gate refuses duplicate cited
   URLs and duplicate story keys; two artefacts describing one event are one story. When the watch-notable
   budget is full, the quiet line carries the fixed cap-disclosure sentence.
+- **A better primary upgrades, not re-ships.** When a later run finds an originating organisation's own page
+  for a story already in the state, `.items.json` names the existing key as `followupOf`; the merge updates the
+  citation in place and keeps the story key.
 
-`reference/evidence.md` is the detail behind all five; the mechanical parts are enforced by
+`reference/evidence.md` is the detail behind all seven; the mechanical parts are enforced by
 `scripts/check-quality.mjs`.
 
 ## Repository layout
@@ -178,6 +181,9 @@ examples/sample-plan.json      the synthetic window the example's dates sit insi
 - **Blocked sources stay unverified.** An outlet that automated fetch cannot read - paywalled, client-rendered
   or returning a navigation shell - is cited link-only with the date and a corroborating link, and is never
   written up as though it had been read.
+- **Only Chinese-language sources have a mechanical language check.** The registry records language tags such
+  as `en`, `zh` and `es`; the gate fails a Latin-only item from a `zh*` source, while other languages remain a
+  written rule.
 - **Redaction is best-effort for text an upstream answer supplies.** The run's own credentials are never
   published, but a credential shape echoed by someone else's page is removed by class rules that carry a few
   accepted exceptions - each with its measured reach and a pin - recorded in `reference/accepted-limits.md`.

@@ -32,11 +32,12 @@ source, never as a defect in our code, and the source's editorial standing is un
 
 ## Probe table
 
-One row per row of `config/sources.md`, in registry order. `fetchable (as registered)` is the value the
-registry carried during the probe; for the rows added in this pass it is the value they were added with, and
-the *Corrections* section lists every value changed afterwards. `probe date` is the date of this pass: for a
-row whose result is `not addressed` it records when the row was assessed as having no page to probe, not a
-successful fetch.
+One row per registry row assessed in the 2026-09-23 probe, in registry order. `fetchable (as registered)` is
+the value the registry carried during the probe; for the rows added in that pass it is the value they were
+added with, and the *Corrections* section lists every value changed afterwards. `probe date` is the date of
+that pass: for a row whose result is `not addressed` it records when the row was assessed as having no page
+to probe, not a successful fetch. Rows added later from run citations are listed under *Rows added for
+research-cited outlets* and are not probe-table entries.
 
 | domain | source | fetchable (as registered) | url probed | http | result | probe date |
 |---|---|---|---|---|---|---|
@@ -219,10 +220,12 @@ successful fetch.
 | every | Hacker News, Lobsters, Reddit, X, Techmeme, Google News, Baidu News, V2EX, 掘金, 知乎, 少数派, Weibo | feed-only | -- | -- | not addressed: discovery surfaces are not cited; no single URL to probe | 2026-09-23 |
 | every | GitHub releases | yes | https://api.github.com/repos/<watched repository>/releases?per_page=10 | 200 | readable (live collector run, 0 notices); this form names no single target, so every repository row above is its evidence | 2026-09-23 |
 
-Totals: 178 registry rows — 137 `yes`, 39 `feed-only`, 2 `no`. Every `yes` row carries a dated probe
-entry above, which `tests/feasibility.test.mjs` enforces; the `feed-only` and `no` rows are covered where a
-collector target exists and recorded as not addressed where none does. The registry grew from 96 rows to 178 in
-this pass, and the additions are listed under *Rows added for collector-driven outlets*.
+Totals: 203 registry rows — 137 `yes`, 64 `feed-only`, 2 `no`. Every `yes` row carries a dated probe
+entry above, which `tests/feasibility.test.mjs` enforces; the 39 `feed-only` and 2 `no` rows present at the
+2026-09-23 probe are covered where a collector target exists and recorded as not addressed where none does.
+The registry grew from 96 rows to 178 in the 2026-09-23 pass, and the additions are listed under *Rows added
+for collector-driven outlets*. A later pass on 2026-12-28 added 25 research-cited rows, listed below; they are
+`feed-only`, have no collector target, and are not in the probe table.
 
 ## Readable
 
@@ -241,15 +244,16 @@ contradicted — the blocked member is recorded here instead.
 
 ## Feed-only rows with a collector target
 
-The 39 `feed-only` rows are not fetched by the per-row probe; they are reached through
+The 39 `feed-only` rows present at the 2026-09-23 probe are not fetched by the per-row probe; they are reached through
 `config/watchlist.md`. 22 of them have a target that was exercised live on the probe date and answered 200: 21
 arXiv rows — the 17 per-category rows named for the categories the collector watches (cs.AI, cs.CL, cs.LG, cs.CV,
 cs.DC, cs.GR, cs.HC, cs.LO, cs.PL, cs.RO, cs.AR, cs.CR, eess.AS, eess.SP, quant-ph, cond-mat.mtrl-sci,
 astro-ph.IM) plus four combined-category rows carried in the registry alongside them (`arXiv cs.CL and cs.AI
 listings`, `arXiv cs.LO and cs.SE listings`, `arXiv astro-ph, hep-th and math listings`, `arXiv eess.AS and
-cs.SD listings`) — and LWN’s headline feed. The other 17 `feed-only` rows name outlets such as trade
+cs.SD listings`) — and LWN’s headline feed. The other 17 of those rows name outlets such as trade
 press, conference proceedings or mailing lists that no collector target covers; they are recorded as
-`not addressed` rather than guessed at.
+`not addressed` rather than guessed at. The 25 research-cited rows added on 2026-12-28 are also `feed-only`
+but have no collector target and were not probed.
 
 ## Rows added for collector-driven outlets
 
@@ -268,12 +272,26 @@ to the domain `config/watchlist.md` gives that target.
 | feed-collector outlets | 3 | the RSS targets no row named: Rust blog, Node.js release blog, The Register | `primary` `blog` for the two project blogs and `secondary` `press` for The Register — a project blog is the project announcing its own work; a trade outlet reporting on someone else is secondary |
 | the generic citation form | 1 | `GitHub releases`, domain `every` | `primary` `release` — the bare form names no target, so it belongs to no single domain; the 55 per-repository rows carry the per-domain assignment, and this row exists so a run that cites the platform rather than the project is not warned for normal collector output |
 
-Every added row has an entry in the probe table above. The GitHub rows were proven by the fresh-budget full
-collector run, whose zero notices is the collector’s only failure channel and therefore means all 55 release
+Every row added in the 2026-09-23 pass has an entry in the probe table above. The GitHub rows were proven by the fresh-budget full
+collector run, whose zero notices is the collector's only failure channel and therefore means all 55 release
 requests answered 200; six of them were also read directly as HTML release pages, and those byte counts are
 in the table. The arXiv and registry rows were proven per target by the recording-shim run, and the three
 feed rows by reading each outlet’s feed and one of its article pages. The rows added in this pass are listed
 above; no existing row’s value changed.
+
+## Rows added for research-cited outlets
+
+The six delivered digests from 2026-10-20 to 2026-12-27 carried gate warnings for outlets their research
+passes cited but `config/sources.md` did not name. On 2026-12-28, 25 rows were added for recurring cited
+outlets — including the full set named in the run findings plus other recurring warnings and
+`European Commission` — grouped by domain, evidence tier and language so the
+registry stays readable. Every added row is `fetchable: feed-only` with the note `research-cited; not
+individually probed`: these are research sources, not collector targets, and none was put through the
+automated-fetch probe. `feed-only` is the registry's unprobed research-source value, as for the existing
+trade-press rows; no `yes` value and no probe date is claimed for these rows. Chinese-language outlets are
+grouped in `lang: zh` rows only when every alternative is Chinese-named, so the gate's language rule applies
+to them; `Infobae` and `CORFO` record `lang: es`, whose prose remains a written rule rather than a mechanical
+check. The remaining one-off outlets named by the run warnings are follow-ups for the next maintenance pass.
 
 ## Blocked
 

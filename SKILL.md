@@ -215,9 +215,11 @@ Dedupe across passes by the normalised cited URL — one source URL is one story
 it differently; the URL is normalised by ignoring scheme and host case, a leading `www.`, a default port, a
 trailing slash and a fragment. Two different artefacts reporting one event are one story too: cite the primary
 artefact, use the other as `[alt:]` corroboration or drop it, and record the choice in `.research.json`'s `why`;
-when they disagree, show both. The state's story key is computed at merge time from the final headline and host
-and decides `#new` versus `#followup`; it is not the synthesis dedupe key. Resolve contradictions by showing
-both (see `reference/evidence.md`); rank
+when they disagree, show both (see `reference/evidence.md`). The state's story key is computed at merge time
+from the final headline and host and decides `#new` versus `#followup`; it is not the synthesis dedupe key.
+When a later run finds a better primary for a story already in the state, do not let it re-enter as `#new`:
+name the existing story key in `.items.json` as `followupOf` and mark the item `#followup`; the merge keeps the
+original key and records the upgraded citation. Rank
 within the budget; select a featured deep dive only when the week warrants one — the criterion is in **The
 evidence bar**; enforce the per-domain ceilings and the total budget from `config/settings.md`. **The total
 budget is the constraint the allocation has to satisfy: a digest must meet its run's completeness floor however
@@ -260,7 +262,7 @@ it, so a reader can see what was degraded as well as how much.
 
 Then write two run artifacts beside the digest. `$DIR/.items.json` is the merge input: one object per shipped
 item carrying `title`, `domain` (**the catalogue key** — `ai-llm`, not `AI / LLM`), `outlet`, `primaryUrl`,
-`flags` and `watch`. `$DIR/.research.json` is the provenance trail for what the research passes found: one record
+`flags`, `watch` and optional `followupOf`. `$DIR/.research.json` is the provenance trail for what the research passes found: one record
 per item giving where it came from (the pool, or the pass that found it by reading), the URL it was read from, the
 marker, and the one-line reason it is in the digest. A `[prov:secondary]` record also carries `primaryStatus`
 (`paywalled`, `unreadable` or `does-not-exist`) and `locatedPrimaryUrl` when a primary was located; `retrieved`
@@ -283,8 +285,11 @@ that every `[prov:secondary]` item records a permitted unretrievable primary rat
 script finds its own configuration wherever you are, so none
 of these commands needs `--config`. The gate
 prints one line per violation and then `QUALITY: PASS` or `QUALITY: FAIL (n)`. Exit 5 means the digest
-does not ship: fix the digest, never the gate, and run it again. Warnings do not fail the run but they are read —
-an outlet the gate does not recognise is a source to register in `config/sources.md` or to stop citing. Only
+does not ship: fix the digest, never the gate, and run it again. Warnings do not fail the run but they are read,
+and each is a follow-up with a deadline rather than an option — an outlet the gate does not recognise must be
+registered in `config/sources.md`, or stop being cited, by the next maintenance pass; record every unrecognised
+outlet and the date it was first seen in the run report, and an outlet that recurs across two runs without a row
+is a registry defect. Only
 after a pass, merge the run with the `update` command so the watermarks advance and the items enter the state.
 
 ### 7. Deliver
@@ -334,7 +339,9 @@ first-class, not as a translation. Structural labels stay bilingual: every domai
 from `config/domains.md` (`### AI / LLM · 人工智能 / 大模型`), and the gate fails a heading that drops it. Never
 machine-translate an item to make the digest look uniform, and never leave a translation in by accident: a source
 registered `lang: zh` in `config/sources.md` whose item prose carries no Chinese text fails the gate, so keep both
-the headline and the summary in the source's language rather than one of them.
+the headline and the summary in the source's language rather than one of them. The gate's mechanical language
+check is defined for `zh*` registered sources; other tags (such as `es`) record the language for the written rule
+but are not checked mechanically.
 
 **When the source you could not fetch is also a `lang: zh` source, the two rules collide** — its item stays
 Chinese, yet a link-only source must not be written up as read. Resolve it in this order:
@@ -360,7 +367,9 @@ node scripts/check-quality.mjs "$DIR/tech-radar-YYYY-MM-DD.md" --plan "$DIR/.pla
 ```
 
 Exit 0 is the only shipping state. The gate fails the run when an item lacks a citation or a date, or dates
-outside the window; when an item does not carry exactly one provenance marker or exactly one of `#new` and
+outside the window; the window check compares calendar days in the configured timezone, so a boundary-day item
+— including a same-day item from another timezone — is admissible; when an item does not carry exactly one
+provenance marker or exactly one of `#new` and
 `#followup`; when an item cites a discovery-only host; when a domain exceeds `core_max_items` or
 `watch_max_items`, or when watch items exceed `watch_notable_max`; when the total falls below the run's
 completeness floor or above `total_max_items`; when a core domain is missing its heading; when two items share a story
@@ -432,6 +441,9 @@ One line each, written against the failures the skill exists to prevent:
   story keys; the same event from two different artefacts is one story, not two items.
 - **A `[prov:secondary]` marker with no recorded reason.** Its `.research.json` record names `primaryStatus`
   and, when a primary was located, `locatedPrimaryUrl`; a retrievable primary fails the gate.
+- **A better primary for an already-shipped story re-entering as `#new`.** Name the existing story key as
+  `followupOf` in `.items.json` and mark the item `#followup`; the merge upgrades the citation in place and
+  keeps the story key.
 - **An item count that is a function of how the model felt.** The ceilings and the total budget come from
   `config/settings.md`, and the gate fails a run that leaves the budget.
 - **An allocation that meets `core_max_items` per domain but misses the run's completeness floor.** On a week

@@ -60,7 +60,8 @@ and `mergeRun()` produce.
 An `items` entry carries `firstSeen` (preserved across sightings), `lastSeen` (rewritten every merge),
 `timesSeen` (incremented every merge), `domain`, `outlet`, `primaryUrl` and `flags` (the flags array from the
 curated item, defaulting to `[]`). The `title` is stored as given, not normalised — normalisation happens only
-to compute the key.
+to compute the key. After a `followupOf` upgrade, `title`, `outlet`, `primaryUrl` and `domain` reflect the
+better citation while the key and `firstSeen` stay those of the original story.
 
 `domain` is the catalogue **key** (`ai-llm`), never the English `domain` name (`AI / LLM`): keys are the state's
 representation, and the English name exists to build a `### ` heading. The boundary is `resolveDomainKey()`,
@@ -116,6 +117,8 @@ key is a typo and exits 2 rather than producing an empty plan.
 `label` is built with `Intl` in the configured timezone as
 `Covering YYYY-MM-DD HH:mm to YYYY-MM-DD HH:mm (<timezone>) · cap hit|not hit`, while `since` and `until` are
 ISO UTC. The label is what the digest header and the Coverage note repeat verbatim.
+The plan carries instants, while item citation dates carry only a day; the gate compares them as calendar days
+in the configured timezone, so a boundary-day item is admissible.
 
 ## The story key
 
@@ -136,6 +139,14 @@ The story key is the state's merge identity and is computed from the final headl
 the synthesis dedupe key. Synthesis dedupes across passes by the normalised cited URL, which is computable
 before the headline is fixed, and treats two artefacts reporting one event as one story
 (`reference/output-contract.md` §Duplicate stories and cited URLs).
+
+**A better primary upgrades the existing story.** When a later run finds the originating organisation's own
+page for a story already in `items`, its headline and host differ, so it computes a different story key. The
+curated item names the existing story as `followupOf: "<key>"` in `.items.json`; the merge treats it as a
+followup of that key: the key and `firstSeen` stay, `timesSeen` increments, and `title`, `outlet`, `primaryUrl`
+and `domain` are updated to the better citation. A `followupOf` naming no entry in `items` is a validation
+failure (exit 3), so a typo cannot silently create a new story or a lost upgrade. A story already pruned by
+retention cannot be upgraded this way.
 
 ## Watermarks: weekly, catch-up and focus
 
@@ -179,9 +190,10 @@ update-state.mjs update --state <path> --items <path> --out <path> --date YYYY-M
 
 - `--state` defaults to `tech-radar-state.json` in the working directory; pass the resolved digest directory
   explicitly. A missing state file is a first run, not an error.
-- `--items` is a JSON **array** of curated items: `{ title, domain, outlet, primaryUrl, flags?, watch? }`,
+- `--items` is a JSON **array** of curated items: `{ title, domain, outlet, primaryUrl, flags?, watch?, followupOf? }`,
   where `domain` is the catalogue key (an English `domain` name is accepted at the boundary and resolved to its
-  key). Extra fields are ignored by the merge and do not enter the state. `watch: true` puts the story on the
+  key). `followupOf` names the existing story key a better primary upgrades in place; it must name an entry in
+  `items` or the merge exits 3. Extra fields are ignored by the merge and do not enter the state. `watch: true` puts the story on the
   watchlist as well as in `items`.
 - `update` prints `{ "updated": "<path>", "results": [ { "key": "…", "status": "new" | "followup" } ] }`.
 - `--config <dir>` overrides the configuration directory; the default is the `config/` directory beside the
