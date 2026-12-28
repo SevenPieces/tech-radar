@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readConfig, readDomains, readSettings } from '../scripts/lib/mdtable.mjs';
+import { registeredOutlet } from '../scripts/check-quality.mjs';
 import { SKILL_ROOT, WORKING_NAMES, shippedFiles } from './lib/shipped-files.mjs';
 
 const CONFIG_DIR = fileURLToPath(new URL('../config/', import.meta.url));
@@ -16,7 +17,7 @@ const FILES = ['domains.md', 'settings.md', 'sources.md', 'watchlist.md'];
 const FENCE_MARK = String.fromCharCode(96).repeat(3); // three backticks
 
 const KINDS = ['github-repo', 'github-org', 'arxiv-category', 'npm', 'pypi', 'crates', 'gomod', 'ghsa', 'nvd', 'rss'];
-const LANGS = ['en', 'zh'];
+const LANGS = ['en', 'zh', 'es'];
 const TIERS = ['primary', 'secondary', 'discovery'];
 const SETTINGS_KEYS = [
   'timezone', 'window_cap_weeks', 'first_run_days', 'watchlist_retention_weeks',
@@ -24,7 +25,7 @@ const SETTINGS_KEYS = [
   'total_max_items', 'fanout_min_passes', 'fanout_max_passes', 'deep_dive',
   'output_dir', 'github_releases_per_repo', 'github_anonymous_hourly_limit',
   'github_rate_limit_reserve',
-  'github_org_repos', 'github_tags_per_repo', 'arxiv_max_results', 'ghsa_page_size',
+  'github_org_repos', 'github_tags_per_repo', 'arxiv_max_results', 'arxiv_basis_days', 'ghsa_page_size',
   'nvd_severity', 'request_timeout_ms', 'title_max_chars', 'summary_max_chars',
   'error_snippet_max_chars', 'notice_max_chars', 'discovery_hosts', 'user_agent',
   'runs_history_max', 'short_max_chars',
@@ -79,10 +80,13 @@ test('every gate rule and warning appears in the design document', () => {
     [/completeness floor/, 'the floor'],
     [/core domain is absent as a section heading/, 'the core heading rule'],
     [/two items share a story key/, 'the duplicate rule'],
+    [/duplicate cited URL/, 'the duplicate-URL rule'],
     [/missing its bilingual/, 'the bilingual rule'],
     [/names a catalogue \*\*key\*\*/, 'the catalogue-key rule'],
     [/window label verbatim/, 'the coverage-note label rule'],
     [/quiet line omits a watch domain/, 'the quiet-line rule'],
+    [/watch-notable budget is full/, 'the watch-cap disclosure rule'],
+    [/primaryStatus/, 'the secondary-citation research rule'],
     [/external asset/, 'the self-containment rule'],
     [/stand-in line/, 'the deep-dive stand-in rule'],
     [/Collector notices/, 'the pool notice contract'],
@@ -161,7 +165,21 @@ test('config/sources.md uses only the declared tier and lang enums', () => {
   const badTiers = config.sources.filter((r) => !TIERS.includes(r.tier)).map((r) => r.domain + ' / ' + r.source + ': ' + r.tier);
   const badLangs = config.sources.filter((r) => !LANGS.includes(r.lang)).map((r) => r.domain + ' / ' + r.source + ': ' + r.lang);
   assert.deepEqual(badTiers, [], 'tier outside primary|secondary|discovery');
-  assert.deepEqual(badLangs, [], 'lang outside en|zh');
+  assert.deepEqual(badLangs, [], 'lang outside en|zh|es');
+});
+
+test('the registry names the outlets the runs repeatedly cited, including Spanish-language outlets', () => {
+  const outlets = [
+    'Utility Dive', 'Offshore Energy', 'pv magazine', 'Semiconductor Today', 'Physics World',
+    'MITRE ATT&CK', 'Rockwell Automation', 'Waymo', 'Ars Technica', 'GOV.UK', 'WebKit', 'CMA',
+    '证券时报', '国家能源局', '新京报', '界面新闻', '湖南省国资委', '盖世汽车', '财联社', '第一财经',
+    '新华财经', '中国人大网', '人民网', '广东省人民政府', '福州大学化学学院', '人民日报', '央广网',
+    '上海证券交易所', '上海证券报', '中国能源网', 'Infobae', 'CORFO', 'Xinhua', 'Anadolu Agency',
+    'ElevenLabs blog', 'Journal of Neural Engineering', 'MD+DI', 'Reuters',
+  ];
+  const missing = outlets.filter((outlet) => !registeredOutlet(outlet, config.sources));
+  assert.deepEqual(missing, [], 'recurring cited outlets missing from config/sources.md: ' + missing.join(', '));
+  assert.ok(config.sources.some((row) => row.lang === 'es'), 'the registry records Spanish-language sources');
 });
 
 test('config/watchlist.md uses only declared kinds and no repeated target', () => {

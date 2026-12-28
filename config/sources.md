@@ -181,5 +181,30 @@ fetch actually achieved, proven by the dated probe recorded in `reference/feasib
 | audio-speech | arXiv eess.AS listing | primary | paper | en | feed-only | collected through the arXiv collector as eess.AS |
 | hci-research | ACM CHI, UIST proceedings | primary | paper | en | feed-only | interaction research |
 | hci-research | arXiv cs.HC listing | primary | paper | en | feed-only | HCI preprints |
+| energy-power | Utility Dive, Offshore Energy, pv magazine | secondary | press | en | feed-only | energy trade press cited by research passes; research-cited; not individually probed |
+| energy-power | 国家能源局, 广东省人民政府 | primary | release | zh | feed-only | Chinese energy regulator and provincial government announcements; research-cited; not individually probed |
+| energy-power | 证券时报, 中国能源网 | secondary | press | zh | feed-only | Chinese energy and financial reporting; research-cited; not individually probed |
+| materials-mfg | Semiconductor Today, Physics World | secondary | press | en | feed-only | materials and semiconductor trade press cited by research passes; research-cited; not individually probed |
+| materials-mfg | 财联社, 人民日报 | secondary | press | zh | feed-only | Chinese financial and general press; research-cited; not individually probed |
+| materials-mfg | 湖南省国资委, 上海证券交易所, 福州大学化学学院 | primary | release | zh | feed-only | Chinese state-asset commission, exchange disclosure and university news; research-cited; not individually probed |
+| industrial-ot | Rockwell Automation | primary | blog | en | feed-only | company announcement page; research-cited; not individually probed |
+| industrial-ot | MITRE ATT&CK | primary | spec | en | feed-only | framework documentation; research-cited; not individually probed |
+| transport | Waymo | primary | blog | en | feed-only | company blog; research-cited; not individually probed |
+| transport | 盖世汽车 | secondary | press | zh | feed-only | Chinese automotive press; research-cited; not individually probed |
+| transport | 中国人大网 | primary | spec | zh | feed-only | Chinese legislative text; research-cited; not individually probed |
+| transport | Reuters, Anadolu Agency, Xinhua | secondary | press | en | feed-only | wire and agency reporting cited by research passes; research-cited; not individually probed |
+| defence-dual-use | Ars Technica | secondary | press | en | feed-only | technology and space press cited in defence and space; research-cited; not individually probed |
+| tech-policy | GOV.UK, CMA | primary | release | en | feed-only | UK government and Competition and Markets Authority announcements; research-cited; not individually probed |
+| tech-policy | European Commission | primary | spec | en | feed-only | EU Commission digital policy pages cited by research passes; research-cited; not individually probed |
+| web-platform | WebKit blog | primary | blog | en | feed-only | project blog; covers WebKit and WebKit blog; research-cited; not individually probed |
+| audio-speech | ElevenLabs blog | primary | blog | en | feed-only | company blog; research-cited; not individually probed |
+| neuro-bci | Journal of Neural Engineering | primary | paper | en | feed-only | journal article; research-cited; not individually probed |
+| neuro-bci | MD+DI | secondary | press | en | feed-only | medical-device trade press; research-cited; not individually probed |
+| neuro-bci | 新京报, 人民网 | secondary | press | zh | feed-only | Chinese press; research-cited; not individually probed |
+| ai-llm | 界面新闻 | secondary | press | zh | feed-only | Chinese technology press; research-cited; not individually probed |
+| robotics | 第一财经, 新华财经, 上海证券报 | secondary | press | zh | feed-only | Chinese robotics and financial press; research-cited; not individually probed |
+| robotics | Infobae | secondary | press | es | feed-only | Spanish-language press; research-cited; not individually probed |
+| computer-vision | 央广网 | secondary | press | zh | feed-only | Chinese press; research-cited; not individually probed |
+| every | CORFO | primary | release | es | feed-only | Chilean economic-development agency; research-cited; not individually probed |
 | every | Hacker News, Lobsters, Reddit, X, Techmeme, Google News, Baidu News, V2EX, 掘金, 知乎, 少数派, Weibo | discovery | feed | en | feed-only | never citable as a source; the gate blocks these hosts; Chinese-language surfaces: Baidu News, V2EX, 掘金, 知乎, 少数派, Weibo |
 | every | GitHub releases | primary | release | en | yes | the generic citation form for a watched repository release; the per-repository rows above name each target |

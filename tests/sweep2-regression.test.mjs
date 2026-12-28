@@ -80,7 +80,7 @@ test('TR-110 the collectors own query values do not reap candidate prose while a
     request_timeout_ms: 20000, title_max_chars: 200, summary_max_chars: 400,
     error_snippet_max_chars: 200,
     github_org_repos: 10, github_releases_per_repo: 10, github_tags_per_repo: 5,
-    github_rate_limit_reserve: 0, arxiv_max_results: 40, ghsa_page_size: 50, nvd_severity: 'HIGH',
+    github_rate_limit_reserve: 0, arxiv_max_results: 40, arxiv_basis_days: 7, ghsa_page_size: 50, nvd_severity: 'HIGH',
   };
   const watchlist = [
     { kind: 'arxiv-category', target: 'cs.AI', domain: 'ai-llm', note: '' },

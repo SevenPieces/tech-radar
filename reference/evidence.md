@@ -13,7 +13,7 @@ Exactly one marker per item — never zero, never two. The gate counts them and 
 | Marker | Use it when | Discipline |
 |---|---|---|
 | `[prov:primary]` | The artifact itself was retrieved: a release note, paper, specification, advisory, changelog, commit, or an official lab or vendor post. | This is the default for machine-readable material, which is what the collector gathers. |
-| `[prov:secondary]` | A reputable report *of* the artifact, allowed only when no primary is retrievable — the primary is paywalled, unreadable, or does not exist. | Never a convenience choice. If a primary exists and was merely inconvenient to open, the item waits or is dropped. |
+| `[prov:secondary]` | A reputable report *of* the artifact, allowed only when no primary is retrievable — the primary is paywalled, unreadable, or does not exist. | Never a convenience choice. If a primary exists and was merely inconvenient to open, the item waits or is dropped. The `.research.json` record names `primaryStatus` (`paywalled`, `unreadable` or `does-not-exist`) and `locatedPrimaryUrl` when a primary was located; a recorded `retrieved` primary fails the gate under `--research`. |
 | `[prov:preprint]` | arXiv or an equivalent unreviewed listing. | Never stated as established. Write "reports", "claims", "preprint" — not "researchers proved" or "has been shown". |
 | `[prov:vendor-claim]` | Vendor or project marketing: a capability claim, a benchmark the vendor ran, a roadmap date. | Reported as a claim and never as a result, whatever the wording of the press release. |
 
@@ -33,7 +33,9 @@ cited page is.
 Exactly one of `#new` or `#followup` on every item, decided by the state file rather than by memory: a story
 key already present in `items` is a follow-up, a key that is not is new. `#developing` and `#watch` are
 optional and additive — `#developing` for a story still moving, `#watch` for a story carried on the watchlist.
-The gate fails an item with zero or with two of `#new` and `#followup`.
+The gate fails an item with zero or with two of `#new` and `#followup`. A better primary for an already-shipped
+story is a follow-up, not new: pass its existing story key as `followupOf` in `.items.json`; the merge records
+the upgraded citation while keeping the story key and `firstSeen`.
 
 ## Discovery-only surfaces
 
@@ -85,6 +87,15 @@ citations on the item, each with its own outlet and date, and say plainly that t
 winner, do not average, do not omit the weaker source, and do not soften both into a claim that satisfies
 nobody. A visible contradiction is information; a resolved one is usually an invention.
 
+## One event, two artefacts
+
+Two different artefacts that describe one event — a laboratory's statement and a regulator's account of it,
+for example — are **one story**, not two items. Cite the primary artefact as `[src:OUTLET DATE](url)`, use the
+other as `[alt:OUTLET](url)` corroboration or drop it if it adds nothing, and record the choice in the item's
+`.research.json` `why`. The synthesis key is the normalised cited URL, and the state's title-plus-host story
+key remains the merge identity; the gate fails duplicate cited URLs and duplicate story keys, and it cannot
+judge whether two URLs describe one event. That judgement belongs to the synthesis pass.
+
 ## Drop, don't repair
 
 A failing item is dropped, not repaired. If the source cannot be fetched, if the date cannot be established,
@@ -96,7 +107,10 @@ defensible by you.
 ## Dating and link-only sources
 
 - Every shipped item carries `[src:OUTLET YYYY-MM-DD](https://primary)` and the date must fall inside the
-  planned window. If you cannot date it, you cannot ship it, and an approximated date is an invented one.
+  planned window. The window check is day-granular in the configured timezone: the citation carries a day, so a
+  boundary-day item — including a same-day item from another timezone whose timestamp precedes the window
+  instant — is admissible; prefer the artifact's own timestamp when choosing the cited date. If you cannot
+  date it, you cannot ship it, and an approximated date is an invented one.
 - A primary that cannot be fetched — paywalled, client-rendered, or returning a navigation shell instead of
   content — is cited **link-only**: the outlet and the date you can defend, plus `[alt:OUTLET](url)` to a
   fetchable outlet that corroborates it. It is never written up as though it had been read.

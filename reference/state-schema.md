@@ -60,7 +60,8 @@ and `mergeRun()` produce.
 An `items` entry carries `firstSeen` (preserved across sightings), `lastSeen` (rewritten every merge),
 `timesSeen` (incremented every merge), `domain`, `outlet`, `primaryUrl` and `flags` (the flags array from the
 curated item, defaulting to `[]`). The `title` is stored as given, not normalised — normalisation happens only
-to compute the key.
+to compute the key. After a `followupOf` upgrade, `title`, `outlet`, `primaryUrl` and `domain` reflect the
+better citation while the key and `firstSeen` stay those of the original story.
 
 `domain` is the catalogue **key** (`ai-llm`), never the English `domain` name (`AI / LLM`): keys are the state's
 representation, and the English name exists to build a `### ` heading. The boundary is `resolveDomainKey()`,
@@ -86,9 +87,16 @@ Why an item was included is deliberately **not** state: it belongs to the run, i
   "perDomain": {
     "ai-llm": { "since": "…", "until": "…", "declared": "…", "skippedMs": 0 }
   },
-  "label": "Covering 2026-09-16 09:00 to 2026-09-23 09:00 (Asia/Shanghai) · cap not hit"
+  "label": "Covering 2026-09-16 09:00 to 2026-09-23 09:00 (Asia/Shanghai) · cap not hit",
+  "outputDir": "/resolved/tech-radar"
 }
 ```
+
+`outputDir` is the absolute digest directory resolved once from `$TECH_RADAR_DIR` (when set and non-empty) or
+`output_dir` in `config/settings.md`, literally against the working directory. Every CLI's omitted default
+path lives under it: `.pool.json` for `collect`, `tech-radar-state.json` for `update-state --state`, the input
+basename with `.html` for `render-html --out`, and `.plan.json` for `check-quality --plan`. An explicit path
+flag always overrides the default.
 
 Per domain, in this order:
 
@@ -116,6 +124,8 @@ key is a typo and exits 2 rather than producing an empty plan.
 `label` is built with `Intl` in the configured timezone as
 `Covering YYYY-MM-DD HH:mm to YYYY-MM-DD HH:mm (<timezone>) · cap hit|not hit`, while `since` and `until` are
 ISO UTC. The label is what the digest header and the Coverage note repeat verbatim.
+The plan carries instants, while item citation dates carry only a day; the gate compares them as calendar days
+in the configured timezone, so a boundary-day item is admissible.
 
 ## The story key
 
@@ -131,6 +141,19 @@ stripped. The key is 12 lowercase hex characters.
 A key already present in `items` means the story was seen before: the merge returns `status: "followup"` and
 increments `timesSeen`. A key not present returns `status: "new"`. That result — not the model's memory — is
 what decides `#new` versus `#followup` in the digest.
+
+The story key is the state's merge identity and is computed from the final headline at merge time; it is not
+the synthesis dedupe key. Synthesis dedupes across passes by the normalised cited URL, which is computable
+before the headline is fixed, and treats two artefacts reporting one event as one story
+(`reference/output-contract.md` §Duplicate stories and cited URLs).
+
+**A better primary upgrades the existing story.** When a later run finds the originating organisation's own
+page for a story already in `items`, its headline and host differ, so it computes a different story key. The
+curated item names the existing story as `followupOf: "<key>"` in `.items.json`; the merge treats it as a
+followup of that key: the key and `firstSeen` stay, `timesSeen` increments, and `title`, `outlet`, `primaryUrl`
+and `domain` are updated to the better citation. A `followupOf` naming no entry in `items` is a validation
+failure (exit 3), so a typo cannot silently create a new story or a lost upgrade. A story already pruned by
+retention cannot be upgraded this way.
 
 ## Watermarks: weekly, catch-up and focus
 
@@ -172,11 +195,12 @@ update-state.mjs update --state <path> --items <path> --out <path> --date YYYY-M
                         [--domains a,b] [--since ISO] [--config <dir>]
 ```
 
-- `--state` defaults to `tech-radar-state.json` in the working directory; pass the resolved digest directory
-  explicitly. A missing state file is a first run, not an error.
-- `--items` is a JSON **array** of curated items: `{ title, domain, outlet, primaryUrl, flags?, watch? }`,
+- `--state` defaults to `tech-radar-state.json` in the resolved output directory printed as `outputDir` by
+  `plan`; pass the resolved path explicitly when in doubt. A missing state file is a first run, not an error.
+- `--items` is a JSON **array** of curated items: `{ title, domain, outlet, primaryUrl, flags?, watch?, followupOf? }`,
   where `domain` is the catalogue key (an English `domain` name is accepted at the boundary and resolved to its
-  key). Extra fields are ignored by the merge and do not enter the state. `watch: true` puts the story on the
+  key). `followupOf` names the existing story key a better primary upgrades in place; it must name an entry in
+  `items` or the merge exits 3. Extra fields are ignored by the merge and do not enter the state. `watch: true` puts the story on the
   watchlist as well as in `items`.
 - `update` prints `{ "updated": "<path>", "results": [ { "key": "…", "status": "new" | "followup" } ] }`.
 - `--config <dir>` overrides the configuration directory; the default is the `config/` directory beside the

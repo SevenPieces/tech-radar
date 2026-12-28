@@ -176,7 +176,7 @@ test('the budget governs how far the organisation fan-out goes, in the documente
   ], 'three requests: the listing and two releases, and no tags request');
   assert.deepEqual(candidates, []);
   assert.equal(notices.length, 1);
-  assert.match(notices[0], /remaining 3 of 60/);
+  assert.match(notices[0], /remaining 0 of 60/, 'the probe reading is pre-spend: three requests were charged');
   assert.match(notices[0], /2 tag listings not checked/);
 }));
 
@@ -303,9 +303,30 @@ test('a partial budget requests what it covers and notes the rest once', () => a
   const { notices } = await collectGithub(repoRows(5), ctxWith(net, { github_rate_limit_reserve: 1 }));
   assert.equal(calls.length, 3, 'the probe plus the two rows the budget covers');
   assert.equal(notices.length, 1);
-  assert.match(notices[0], /^github: rate limit reached \(remaining 3 of 60, resets /);
+  assert.match(notices[0], /^github: rate limit reached \(remaining 0 of 60, 1 held in reserve, resets /);
   assert.match(notices[0], /3 repository release listings not checked; 2 tag listings not checked/);
   assert.match(notices[0], /set GITHUB_TOKEN to raise the limit/);
+}));
+
+// Regression test: a probe reporting a partial budget (59 of 60, say) is still a
+// pre-spend reading. The run has already spent its requests, so the notice must report
+// the effective allowance (probe reading less the reserve and the run's spend), never
+// the probe's pre-spend figure.
+test('a partial probe reading is still pre-spend and the notice reports the effective allowance', () => anonymous(async () => {
+  const net = {
+    fetchText: async (url) => {
+      return url === PROBE ? rateLimit(5) : '[]';
+    },
+  };
+  // Probe 5 of 60, reserve 2, five repositories: three releases and three tags are spent,
+  // leaving 5 - 2 - 3 = 0: three releases are spent, while the other two releases and
+  // three tag listings are skipped.
+  const { notices } = await collectGithub(repoRows(5), ctxWith(net));
+  const budget = notices.find((n) => n.startsWith('github: rate limit reached '));
+  assert.ok(budget, 'the budget notice is emitted: ' + JSON.stringify(notices));
+  assert.match(budget, /remaining 0 of 60, 2 held in reserve/, 'effective allowance after reserve and spend: ' + budget);
+  assert.doesNotMatch(budget, /remaining 5 of 60/, 'the pre-spend probe reading is not published: ' + budget);
+  assert.match(budget, /3 tag listings not checked/, 'the shortfall is named: ' + budget);
 }));
 
 test('a probe that fails makes one notice and no repository request', () => anonymous(async () => {

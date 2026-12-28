@@ -17,7 +17,10 @@ and the watch domains are reported only on a week that has something notable to 
 | `tech-radar-state.json` | Run state: per-domain watermarks, story history and the watchlist, so the next run can compute its window and decide `#new` or `#followup` |
 
 They land in `$TECH_RADAR_DIR` when that variable is set, and otherwise in the `output_dir` from
-`config/settings.md` (shipped as `./tech-radar`, resolved against the working directory). Four run artifacts sit beside
+`config/settings.md` (shipped as `./tech-radar`, resolved literally against the working directory; when the
+working directory is already the digest directory, set `output_dir` to `.` or set `TECH_RADAR_DIR` to that
+directory rather than nesting `tech-radar/tech-radar`). `update-state.mjs plan` prints the resolved path as
+`outputDir`, and each CLI's omitted default path derives from it. Four run artifacts sit beside
 them, are overwritten on every run, and are not part of the deliverable: `.pool.json` (the collected candidate
 pool), `.items.json` (the items that shipped), `.plan.json` (the window plan the gate is checked against) and
 `.research.json` (the provenance trail for what the research passes found).
@@ -110,7 +113,8 @@ in a script:
   release, paper, specification, advisory, changelog or official post); `[prov:secondary]` for a reputable
   report of it, only when no primary is retrievable; `[prov:preprint]` for arXiv or equivalent unreviewed
   work, never stated as established; `[prov:vendor-claim]` for vendor or project marketing, reported as a
-  claim and not as a result.
+  claim and not as a result. A secondary item's `.research.json` record names `primaryStatus` and, when a
+  primary was located, `locatedPrimaryUrl`; the gate checks it when passed `--research`.
 - **A dated citation on every item**, out to the primary source, with an optional `[alt:OUTLET](url)` for
   corroboration. An item that cannot be dated is dropped, never approximated.
 - **Discovery-only surfaces are for finding stories, never for citing them.** Hacker News, Lobsters, Reddit,
@@ -125,8 +129,14 @@ in a script:
 - **Nothing is invented, estimated or padded.** A quiet week is reported as quiet: a quiet core domain keeps
   its heading and says so, every quiet watch domain is named on the quiet line, and a failing item is dropped
   rather than repaired.
+- **One item per story.** Synthesis dedupes by the normalised cited URL and the gate refuses duplicate cited
+  URLs and duplicate story keys; two artefacts describing one event are one story. When the watch-notable
+  budget is full, the quiet line carries the fixed cap-disclosure sentence.
+- **A better primary upgrades, not re-ships.** When a later run finds an originating organisation's own page
+  for a story already in the state, `.items.json` names the existing key as `followupOf`; the merge updates the
+  citation in place and keeps the story key.
 
-`reference/evidence.md` is the detail behind all five; the mechanical parts are enforced by
+`reference/evidence.md` is the detail behind all seven; the mechanical parts are enforced by
 `scripts/check-quality.mjs`.
 
 ## Repository layout
@@ -141,6 +151,7 @@ config/settings.md             every quantity and policy
 config/sources.md              the source registry: tier, language, fetchability
 config/watchlist.md            the collector's targets
 scripts/lib/mdtable.mjs        Markdown-table configuration reader
+scripts/lib/output-dir.mjs     the shared resolver for the digest directory and default paths
 scripts/lib/net.mjs            HTTP via curl, charset decoding, feed and entity parsing
 scripts/lib/assets.mjs         the self-containment predicate for the rendered HTML
 scripts/collect.mjs            the candidate pool from feeds, GitHub, arXiv, advisories and registries
@@ -174,6 +185,9 @@ examples/sample-plan.json      the synthetic window the example's dates sit insi
 - **Blocked sources stay unverified.** An outlet that automated fetch cannot read - paywalled, client-rendered
   or returning a navigation shell - is cited link-only with the date and a corroborating link, and is never
   written up as though it had been read.
+- **Only Chinese-language sources have a mechanical language check.** The registry records language tags such
+  as `en`, `zh` and `es`; the gate fails a Latin-only item from a `zh*` source, while other languages remain a
+  written rule.
 - **Redaction is best-effort for text an upstream answer supplies.** The run's own credentials are never
   published, but a credential shape echoed by someone else's page is removed by class rules that carry a few
   accepted exceptions - each with its measured reach and a pin - recorded in `reference/accepted-limits.md`.

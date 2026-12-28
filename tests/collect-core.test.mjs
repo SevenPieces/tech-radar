@@ -60,9 +60,9 @@ test('resolveOut lets TECH_RADAR_DIR override the configured output_dir', () => 
   const previous = process.env.TECH_RADAR_DIR;
   try {
     delete process.env.TECH_RADAR_DIR;
-    assert.equal(resolveOut({ out: null }, settings), join('./from-settings', '.pool.json'));
+    assert.equal(resolveOut({ out: null }, settings), join(process.cwd(), 'from-settings', '.pool.json'));
     process.env.TECH_RADAR_DIR = 'from-the-environment';
-    assert.equal(resolveOut({ out: null }, settings), join('from-the-environment', '.pool.json'));
+    assert.equal(resolveOut({ out: null }, settings), join(process.cwd(), 'from-the-environment', '.pool.json'));
     assert.equal(resolveOut({ out: 'explicit.json' }, settings), 'explicit.json', '--out still wins');
   } finally {
     if (previous === undefined) delete process.env.TECH_RADAR_DIR;
@@ -673,7 +673,7 @@ test('the run-wide redaction keeps configured values and still removes credentia
     request_timeout_ms: 20000, title_max_chars: 200, summary_max_chars: 400,
     error_snippet_max_chars: 200,
     github_org_repos: 10, github_releases_per_repo: 10, github_tags_per_repo: 5,
-    github_rate_limit_reserve: 0, arxiv_max_results: 40, ghsa_page_size: 50, nvd_severity: 'HIGH',
+    github_rate_limit_reserve: 0, arxiv_max_results: 40, arxiv_basis_days: 7, ghsa_page_size: 50, nvd_severity: 'HIGH',
   };
   const watchlist = [
     ...Array.from({ length: 5 }, (_, i) => (
@@ -741,7 +741,7 @@ test('an ordinary request value does not reap a candidate summary', async () => 
     request_timeout_ms: 20000, title_max_chars: 200, summary_max_chars: 400,
     error_snippet_max_chars: 200,
     github_org_repos: 10, github_releases_per_repo: 10, github_tags_per_repo: 5,
-    github_rate_limit_reserve: 0, arxiv_max_results: 40, ghsa_page_size: 50, nvd_severity: 'HIGH',
+    github_rate_limit_reserve: 0, arxiv_max_results: 40, arxiv_basis_days: 7, ghsa_page_size: 50, nvd_severity: 'HIGH',
   };
   const watchlist = [
     { kind: 'arxiv-category', target: 'cs.AI', domain: 'ai-llm', note: '' },

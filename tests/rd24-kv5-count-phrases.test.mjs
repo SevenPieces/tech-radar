@@ -48,7 +48,7 @@ test('KV-5 a filled page of one repository is reported in the singular', async (
 test('KV-5 an arXiv listing capped at one entry is reported in the singular', async () => {
   const { notices } = await collectArxiv([{ kind: 'arxiv-category', target: 'cs.CV', domain: 'd' }], {
     since: '2026-09-16T00:00:00Z', until: '2026-09-23T00:00:00Z', timeout: 5000,
-    settings: { user_agent: 'tech-radar/1.0', arxiv_max_results: 1, title_max_chars: 200,
+    settings: { user_agent: 'tech-radar/1.0', arxiv_max_results: 1, arxiv_basis_days: 7, title_max_chars: 200,
       summary_max_chars: 400, error_snippet_max_chars: 200 },
     net: { fetchText: async () => FEED_ONE },
   });

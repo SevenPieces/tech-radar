@@ -28,6 +28,9 @@ _<window label from plan> · <n> domains scanned · <m> items_
 
 ## Watch domains — quiet
 <every watch domain that produced nothing, on one line>
+<when the watch-notable budget is full and a covered watch domain is quiet:
+ Watch-tier coverage is capped at <watch_notable_max> item(s) per run, so these domains are listed here
+ whether they were quiet or their in-window material did not fit.>
 
 ## Coming up
 - Unresolved developing stories, each with a horizon.
@@ -76,6 +79,14 @@ The shapes the gate matches:
 | Provenance | `\[prov:([a-z-]+)\]` | Exactly one per item. Zero or two or more is a gate failure. |
 | Status | `#(new\|followup\|developing\|watch)\b` | Exactly one of `#new` or `#followup`, always. `#developing` and `#watch` are optional and additive. |
 
+**The window check is day-granular.** The citation carries only a `YYYY-MM-DD` day; the gate reduces each
+window instant to its calendar day in the configured timezone (`timezone` in `config/settings.md`) and compares
+those days. An item dated on the window's start or end day is therefore admissible even when its source
+timestamp falls before the window instant or after it in another timezone — a same-day item from another
+timezone is admissible. An item dated on an earlier or later calendar day fails as before or after the window.
+When a source gives a finer timestamp and the boundary matters, prefer the artifact's own timestamp when
+choosing the cited date.
+
 ## Where an item line is meaningful
 
 An **item** is a bullet that sits under a domain heading — a `### ` heading inside `## Core domains` or
@@ -88,6 +99,23 @@ an em dash in those sections would be read as an item belonging to whichever dom
 the gate scopes against. Keep the two apart: the featured section takes a paragraph plus ordinary bullets, and
 `## Coming up` takes one line per unresolved story with its horizon.
 
+## Duplicate stories and cited URLs
+
+**The synthesis dedupe key is the normalised cited URL**, not the state story key: at synthesis the final
+headline is not fixed yet, so the state's title-plus-host story key cannot identify a shared source across
+passes. Two items citing one normalised URL are one story even when their headlines differ, and the gate fails
+the second as `duplicate cited URL <url> with line <n>`. Normalisation parses the URL and ignores scheme and
+host case, a leading `www.`, a default port, a trailing slash and a fragment; query strings and non-default
+ports are kept distinct because they can select different documents. The story-key duplicate check remains
+unchanged; the story key is computed at merge time from the final headline and host and decides `#new` versus
+`#followup`.
+
+**Two different artefacts reporting one event are one story.** Cite the primary artefact as `[src:]`, use the
+other as `[alt:]` corroboration or drop it, and record the choice in the item's `.research.json` `why`; if they
+disagree, show both citations on the one item and say plainly that they disagree under the contradiction rule
+in `reference/evidence.md`. The gate can verify duplicate URLs and story keys; it cannot judge whether two
+different URLs describe one event.
+
 ## The four provenance markers
 
 Exactly one marker per item — never zero, never two. The gate counts them and fails the item otherwise.
@@ -95,7 +123,7 @@ Exactly one marker per item — never zero, never two. The gate counts them and 
 | Marker | Use it when | Discipline |
 |---|---|---|
 | `[prov:primary]` | The artifact itself was retrieved: a release note, paper, specification, advisory, changelog, commit, or an official lab or vendor post. | The default for machine-readable material, which is what the collector gathers. |
-| `[prov:secondary]` | A reputable report *of* the artifact, allowed only when no primary is retrievable — the primary is paywalled, unreadable, or does not exist. | Never a convenience choice. If a primary exists and was merely inconvenient to open, the item waits or is dropped. |
+| `[prov:secondary]` | A reputable report *of* the artifact, allowed only when no primary is retrievable — the primary is paywalled, unreadable, or does not exist. | Never a convenience choice. If a primary exists and was merely inconvenient to open, the item waits or is dropped. The `.research.json` record names `primaryStatus` (`paywalled`, `unreadable` or `does-not-exist`) and `locatedPrimaryUrl` when a primary was located; a recorded `retrieved` primary fails the `--research` check. |
 | `[prov:preprint]` | arXiv or an equivalent unreviewed listing. | Never stated as established: write "reports" or "claims", not "proved". |
 | `[prov:vendor-claim]` | Vendor or project marketing: a capability claim, a benchmark the vendor ran, a roadmap date. | Reported as a claim and never as a result, whatever the press release says. |
 
@@ -129,7 +157,7 @@ rule for when a claim may be written as a result.
   first `### ` heading of a domain section is not collected at all — no item, no warning, no count — so never
   write one there.
 
-## The three rules the gate enforces across sections
+## The rules the gate enforces across sections
 
 1. **Coverage note repeats the label verbatim.** The section whose `## ` heading contains `coverage note` must
    contain `plan.label` character for character. The header line is *not* what is checked — a label that drifted in
@@ -153,6 +181,28 @@ rule for when a claim may be written as a result.
    `domain` string in the section whose heading contains `quiet`. Use the English catalogue name
    (`Quantum technologies`), not the key (`quantum`) and not only the Chinese label. A focus run is not failed for
    the watch domains it did not cover.
+
+   **A full watch budget is disclosed on the quiet line.** When the shipped watch items equal
+   `watch_notable_max` and at least one covered watch domain produced zero items, the quiet section must also
+   carry the fixed sentence, with `<n>` from `config/settings.md` (singular `item` when `<n>` is 1):
+
+   `Watch-tier coverage is capped at <n> item(s) per run, so these domains are listed here whether they were
+   quiet or their in-window material did not fit.`
+
+   The gate matches the sentence across case, whitespace and the optional final period. A sentence only in the
+   Coverage note does not satisfy the quiet section. Below the cap, or when no watch domain is quiet, the
+   sentence is not required.
+
+4. **No duplicate story key and no duplicate cited URL.** Two items sharing the normalised title plus host fail
+   as `duplicate story key`; two items whose `[src:]` URLs normalise to one URL fail as `duplicate cited URL`
+   even when their headlines differ. Normalisation ignores scheme and host case, a leading `www.`, a default
+   port, a trailing slash and a fragment; query strings and non-default ports stay distinct.
+
+5. **A `[prov:secondary]` item's research record is checked when `--research` is given.** Every secondary item
+   matches its `.research.json` record by normalised cited URL. The record must carry `primaryStatus` of
+   `paywalled`, `unreadable` or `does-not-exist`; `paywalled` and `unreadable` require a non-empty
+   `locatedPrimaryUrl`, `does-not-exist` forbids one, and `retrieved` is a failure because a primary was
+   retrievable and should have been cited or the item dropped. A missing record is a failure.
 
 **The skipped amount is a writer obligation, not a gate check.** The note must quote what the cap removed from the
 plan (`plan.skippedMs`, with `plan.declared` as the floor the run asked for and the same pair per domain under
@@ -220,7 +270,8 @@ Never hardcode a number in the digest or in the synthesis. From `config/settings
 
 - `core_max_items` is the per-domain ceiling in `## Core domains`;
 - `watch_max_items` is the per-domain ceiling for a promoted watch domain;
-- `watch_notable_max` is the total from watch domains per run;
+- `watch_notable_max` is the total from watch domains per run, and reaching it with a quiet watch domain
+  requires the quiet-line disclosure sentence;
 - `total_min_items` and `total_max_items` are the total budget, and `total_max_items` is the binding ceiling;
 - `deep_dive` decides whether a featured section is expected.
 
@@ -275,14 +326,22 @@ Four artifacts sit beside the digest, are overwritten every run, and are not par
 - `.plan.json` — the JSON `update-state.mjs plan` printed, passed to the gate as `--plan`.
 - `.pool.json` — the collector's candidate pool, with its `notices`.
 - `.items.json` — **the merge input**, a JSON array of the shipped items, one object each:
-  `{ title, domain, outlet, primaryUrl, flags, watch }`. `domain` is the catalogue **key** (`ai-llm`), because
+  `{ title, domain, outlet, primaryUrl, flags, watch, followupOf? }`. `domain` is the catalogue **key** (`ai-llm`), because
   the state stores keys; the English `domain` name from `config/domains.md` is what a `### ` heading carries. The
   merge accepts either and resolves it to the key, and rejects anything that is neither (exit 3), so a name is
   tolerated at this boundary but a typo is not. `flags` is the array of status flags for the item
-  and `watch: true` also files it on the watchlist.
+  and `watch: true` also files it on the watchlist. `followupOf` optionally names the existing story key a
+  better primary follows: the merge keeps that key and `firstSeen`, increments `timesSeen`, records the
+  `followup` result and updates the entry's `title`, `outlet`, `primaryUrl` and `domain`; a non-string, empty or
+  unknown `followupOf` exits 3.
 - `.research.json` — **the provenance trail for what the research passes found**, a JSON array with one record per
   shipped item: `{ title, domain, primaryUrl, origin, marker, why }`, where `origin` is `pool` for a collector
   candidate or the identifier of the pass that found it by reading, `marker` is the single provenance marker the
   item carries, and `why` is the one-line reason it is in the digest. The pool can only account for what a script
   fetched, so this is the only record of an item found by reading; a later run reads it to tell why an item was
   included rather than reconstructing that from memory.
+- A record whose `marker` is `secondary` also carries `primaryStatus` (`paywalled`, `unreadable`,
+  `does-not-exist` or `retrieved`) and, when a primary was located, `locatedPrimaryUrl`. `retrieved` records
+  that the run could reach a primary and is forbidden with secondary; `paywalled` and `unreadable` require
+  `locatedPrimaryUrl`; `does-not-exist` forbids it. The gate checks these records when passed
+  `--research <path>` and fails a secondary item with no record or an invalid one.

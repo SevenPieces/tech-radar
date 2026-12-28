@@ -17,13 +17,14 @@ Every quantity and policy lives here, so no script and no document hardcodes one
 | fanout_min_passes | 4 | Fewest research passes |
 | fanout_max_passes | 8 | Most research passes; one cluster each with room to spare |
 | deep_dive | when-warranted | One of: when-warranted, always, never |
-| output_dir | ./tech-radar | Pool and digest directory, resolved against the working directory; the TECH_RADAR_DIR environment variable overrides it |
+| output_dir | ./tech-radar | Pool and digest directory, resolved literally against the working directory; the TECH_RADAR_DIR environment variable overrides it. When the working directory is already the digest directory, set this to `.` or set TECH_RADAR_DIR to that directory; a literal `./tech-radar` nests `tech-radar/tech-radar` |
 | github_releases_per_repo | 10 | Releases requested per repository or organisation |
 | github_anonymous_hourly_limit | 60 | GitHub's documented anonymous core allowance per hour; the collector discovers the live limit from its own probe at run time rather than trusting this value, which exists so the watchlist budget can be checked in tests |
 | github_rate_limit_reserve | 2 | GitHub core requests held back from the releases block, so the advisory block still has budget |
 | github_org_repos | 10 | Repositories taken from one watched organisation, most recently updated first. GitHub clamps `per_page` at 100 without an error, so a larger value is answered with a 100-entry page; the page-filled report compares against that ceiling rather than against this value, and a listing that filled the page is reported at the size of the page GitHub enforces |
 | github_tags_per_repo | 5 | Tags requested per repository whose releases produced no candidate |
-| arxiv_max_results | 40 | Entries requested per arXiv category listing |
+| arxiv_max_results | 40 | Base entries requested per arXiv category listing for an `arxiv_basis_days` window; the request scales with the window length up to window_cap_weeks, and a capped listing's notice states the date range its page covered |
+| arxiv_basis_days | 7 | Window length the arxiv_max_results allowance is sized for; a longer run window requests proportionally more entries, never fewer than arxiv_max_results |
 | ghsa_page_size | 50 | Advisories requested per GitHub advisory page |
 | nvd_severity | HIGH | CVSS v3 severity filter sent to the NVD API |
 | request_timeout_ms | 20000 | Longest a single request may take before curl gives up |

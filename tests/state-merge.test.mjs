@@ -159,7 +159,7 @@ test('update exits 2 with a clear message when runs_history_max is invalid', () 
 function writeConfig(dir, overrides = {}) {
   const values = {
     timezone: 'Asia/Shanghai', window_cap_weeks: 4, first_run_days: 7,
-    watchlist_retention_weeks: 4, runs_history_max: 52, ...overrides,
+    watchlist_retention_weeks: 4, runs_history_max: 52, output_dir: './tech-radar', ...overrides,
   };
   const table = (rows) => rows.join('\n') + '\n';
   mkdirSync(join(dir, 'config'), { recursive: true });
@@ -1040,3 +1040,100 @@ test('a live lock on the target of a dangling link destination refuses the updat
   }
 });
 
+// Finding 7: a later run can find a better primary for an already-shipped story, which
+// necessarily has a different headline or host and therefore a different story key. The
+// curated item names the existing story as followupOf so the merge upgrades the citation
+// in place instead of re-shipping the story as new.
+test('a better primary can name the story it follows and upgrade the citation in place', () => {
+  const s0 = emptyState(['ai-llm', 'quantum']);
+  const first = mergeRun(config, s0, { items: [item], date: '2026-09-23', entry: 'weekly', now: NOW });
+  const key = first.results[0].key;
+  const better = {
+    title: 'vLLM 0.11.0 official release', domain: 'ai-llm', outlet: 'vLLM blog',
+    primaryUrl: 'https://blog.vllm.ai/0.11.0', flags: ['followup'], followupOf: key,
+  };
+  const second = mergeRun(config, first.state, {
+    items: [better], date: '2026-09-30', entry: 'weekly', now: new Date('2026-09-30T09:00:00Z'),
+  });
+  assert.deepEqual(second.results, [{ key, status: 'followup' }]);
+  assert.deepEqual(Object.keys(second.state.items), [key], 'the original story key stays the identity');
+  const entry = second.state.items[key];
+  assert.equal(entry.firstSeen, first.state.items[key].firstSeen, 'firstSeen is preserved');
+  assert.equal(entry.timesSeen, 2);
+  assert.equal(entry.title, better.title);
+  assert.equal(entry.outlet, better.outlet);
+  assert.equal(entry.primaryUrl, better.primaryUrl);
+  assert.equal(entry.domain, 'ai-llm');
+});
+
+test('a followupOf that names no story, or is not a non-empty string, is a validation failure', () => {
+  const s0 = emptyState(['ai-llm', 'quantum']);
+  const first = mergeRun(config, s0, { items: [item], date: '2026-09-23', entry: 'weekly', now: NOW });
+  for (const bad of ['', ' ', 7, null]) {
+    assert.throws(
+      () => mergeRun(config, first.state, {
+        items: [{ ...item, followupOf: bad }], date: '2026-09-30', entry: 'weekly', now: NOW,
+      }),
+      (err) => {
+        assert.equal(err.exitCode, 3);
+        assert.match(err.message, /followupOf/);
+        return true;
+      },
+      JSON.stringify(bad),
+    );
+  }
+  assert.throws(
+    () => mergeRun(config, first.state, {
+      items: [{ ...item, followupOf: '000000000000' }], date: '2026-09-30', entry: 'weekly', now: NOW,
+    }),
+    (err) => {
+      assert.equal(err.exitCode, 3);
+      assert.match(err.message, /names no story in the state/);
+      return true;
+    },
+  );
+});
+
+test('a followupOf upgrade with watch true updates the existing watchlist entry', () => {
+  const s0 = emptyState(['ai-llm', 'quantum']);
+  const first = mergeRun(config, s0, {
+    items: [{ ...item, watch: true }], date: '2026-09-23', entry: 'weekly', now: NOW,
+  });
+  const key = first.results[0].key;
+  const better = {
+    title: 'vLLM 0.11.0 official release', domain: 'ai-llm', outlet: 'vLLM blog',
+    primaryUrl: 'https://blog.vllm.ai/0.11.0', flags: ['followup'], followupOf: key, watch: true,
+  };
+  const second = mergeRun(config, first.state, {
+    items: [better], date: '2026-09-30', entry: 'weekly', now: new Date('2026-09-30T09:00:00Z'),
+  });
+  assert.equal(second.state.watchlist.length, 1);
+  assert.equal(second.state.watchlist[0].key, key);
+  assert.equal(second.state.watchlist[0].title, better.title);
+  assert.equal(second.state.watchlist[0].timesSeen, 2);
+});
+
+test('the update CLI accepts followupOf and returns the original key as a followup', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tech-radar-followup-'));
+  try {
+    const f = updateFixture(dir);
+    writeFileSync(f.itemsPath, JSON.stringify([item]));
+    const first = runCli(['update', '--state', f.statePath, '--items', f.itemsPath,
+      '--out', f.statePath, '--date', '2026-09-23', '--config', f.configDir]);
+    assert.equal(first.code, 0, first.errs);
+    const key = JSON.parse(first.logs).results[0].key;
+    writeFileSync(f.itemsPath, JSON.stringify([{
+      title: 'vLLM 0.11.0 official release', domain: 'ai-llm', outlet: 'vLLM blog',
+      primaryUrl: 'https://blog.vllm.ai/0.11.0', flags: ['followup'], followupOf: key,
+    }]));
+    const second = runCli(['update', '--state', f.statePath, '--items', f.itemsPath,
+      '--out', f.statePath, '--date', '2026-09-30', '--config', f.configDir]);
+    assert.equal(second.code, 0, second.errs);
+    const result = JSON.parse(second.logs).results[0];
+    assert.deepEqual(result, { key, status: 'followup' });
+    const saved = JSON.parse(readFileSync(f.statePath, 'utf8'));
+    assert.equal(saved.items[key].primaryUrl, 'https://blog.vllm.ai/0.11.0');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

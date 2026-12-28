@@ -29,7 +29,7 @@ const RUN_SETTINGS = {
   discovery_hosts: 'news.ycombinator.com', user_agent: 'tech-radar/1.0',
   request_timeout_ms: 20000, title_max_chars: 200, summary_max_chars: 400,
   error_snippet_max_chars: 200, github_org_repos: 10, github_releases_per_repo: 10,
-  github_tags_per_repo: 5, github_rate_limit_reserve: 0, arxiv_max_results: 40,
+  github_tags_per_repo: 5, github_rate_limit_reserve: 0, arxiv_max_results: 40, arxiv_basis_days: 7,
   ghsa_page_size: 50, nvd_severity: 'HIGH',
 };
 
