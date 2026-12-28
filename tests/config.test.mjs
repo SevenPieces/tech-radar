@@ -24,7 +24,7 @@ const SETTINGS_KEYS = [
   'total_max_items', 'fanout_min_passes', 'fanout_max_passes', 'deep_dive',
   'output_dir', 'github_releases_per_repo', 'github_anonymous_hourly_limit',
   'github_rate_limit_reserve',
-  'github_org_repos', 'github_tags_per_repo', 'arxiv_max_results', 'ghsa_page_size',
+  'github_org_repos', 'github_tags_per_repo', 'arxiv_max_results', 'arxiv_basis_days', 'ghsa_page_size',
   'nvd_severity', 'request_timeout_ms', 'title_max_chars', 'summary_max_chars',
   'error_snippet_max_chars', 'notice_max_chars', 'discovery_hosts', 'user_agent',
   'runs_history_max', 'short_max_chars',

@@ -734,7 +734,7 @@ function flag(argv, name) {
 // other quantity must be a positive integer.
 const SOURCE_SETTINGS = {
   rss: ['title_max_chars', 'summary_max_chars', 'error_snippet_max_chars'],
-  'arxiv-category': ['arxiv_max_results', 'title_max_chars', 'summary_max_chars', 'error_snippet_max_chars'],
+  'arxiv-category': ['arxiv_max_results', 'arxiv_basis_days', 'title_max_chars', 'summary_max_chars', 'error_snippet_max_chars'],
   'github-repo': ['github_releases_per_repo', 'github_tags_per_repo', 'title_max_chars', 'summary_max_chars', 'error_snippet_max_chars'],
   'github-org': ['github_org_repos', 'github_releases_per_repo', 'github_tags_per_repo', 'title_max_chars', 'summary_max_chars', 'error_snippet_max_chars'],
   ghsa: ['ghsa_page_size', 'summary_max_chars', 'error_snippet_max_chars'],
@@ -1237,16 +1237,14 @@ export async function collectGithub(rows, ctx) {
       + '(the tags API has no date, so they cannot be window-filtered)', union, limit);
   }
   if (shortfall.repos || shortfall.orgs || shortfall.tags || refusals.count > 0) {
-    // A probe that reports the whole allowance means nothing had been charged before the
-    // block, so its "remaining" is a pre-spend snapshot: the notice states the effective
-    // allowance instead, which is how a fully spent run stops claiming a full one. A probe
-    // that already reports a partial budget keeps its reading.
+    // Every probe reading is a pre-spend snapshot, whether it reports the whole allowance or
+    // a partial one: the block has since spent requests from it. The notice therefore always
+    // reports the effective allowance — the probe's reading less the reserve and the requests
+    // this run actually spent — rather than the probe's pre-spend figure.
     //
     // A refusal observed by the block is not a reading at all: it is the server settling the
     // allowance at zero, which is what the notice has to say whatever the probe reported.
-    const fresh = budget.limit !== null && budget.remaining === budget.limit;
-    const tracked = fresh || refusals.count > 0;
-    const reported = tracked ? { ...budget, reserve, spent: charged.count, refused: refusals.count } : budget;
+    const reported = { ...budget, reserve, spent: charged.count, refused: refusals.count };
     pushNotice(notices, budgetNotice(reported, shortfall, Boolean(token)), undefined, limit);
   }
   return { candidates, notices: redactNotices(notices, rowsSecrets(rows, headers), limit) };
@@ -1257,18 +1255,46 @@ export async function collectArxiv(rows, ctx) {
   const notices = [];
   const limit = noticeLimit(ctx.settings);
   const union = ctx.secrets ?? rowsSecrets(rows, {});
+  const baseCap = Number(ctx.settings.arxiv_max_results);
+  const basisDays = Number(ctx.settings.arxiv_basis_days);
+  if (!Number.isInteger(baseCap) || baseCap <= 0) {
+    throw configError('arxiv_max_results must be a positive integer in config/settings.md');
+  }
+  if (!Number.isInteger(basisDays) || basisDays <= 0) {
+    throw configError('arxiv_basis_days must be a positive integer in config/settings.md');
+  }
+  const dayMs = 24 * 3600 * 1000;
+  const basisMs = basisDays * dayMs;
+  const sinceMs = Date.parse(ctx.since ?? '');
+  const untilMs = Date.parse(ctx.until ?? '');
+  const windowMs = Number.isFinite(sinceMs) && Number.isFinite(untilMs) && untilMs > sinceMs
+    ? untilMs - sinceMs : basisMs;
+  const capWeeks = Number(ctx.settings.window_cap_weeks);
+  const upperCap = Number.isInteger(capWeeks) && capWeeks > 0
+    ? Math.max(baseCap, Math.ceil((baseCap * capWeeks * 7 * dayMs) / basisMs))
+    : Infinity;
+  const cap = Math.min(upperCap, Math.max(baseCap, Math.ceil((baseCap * windowMs) / basisMs)));
   for (const row of rows) {
     const url = 'https://export.arxiv.org/api/query'
       + `?search_query=${encodeURIComponent(`cat:${row.target}`)}`
-      + `&sortBy=submittedDate&sortOrder=descending&max_results=${encodeURIComponent(ctx.settings.arxiv_max_results)}`;
+      + `&sortBy=submittedDate&sortOrder=descending&max_results=${encodeURIComponent(cap)}`;
     try {
       const xml = await ctx.net.fetchText(url, ctx.timeout, {}, ctx.settings.user_agent, ctx.settings.error_snippet_max_chars);
       const entries = splitItems(xml);
-      const cap = Number(ctx.settings.arxiv_max_results);
       // A capped listing is not a complete one: the window cannot be enforced for this
-      // source past the cap, so the run says so instead of looking complete.
+      // source past the cap, so the run says so instead of looking complete, and states the
+      // date range the returned page actually covered rather than only that items may be missing.
       if (entries.length >= cap) {
-        pushNoticeParts(notices, noticeSource('arxiv', row.target, limit), `listing capped at ${cap} ${cap === 1 ? 'entry' : 'entries'}; older items inside the window may be missing`, union, limit);
+        const pageDates = entries
+          .map((entry) => toIso(field(entry, 'published') || field(entry, 'updated')))
+          .filter(Boolean)
+          .sort();
+        const oldest = pageDates[0]?.slice(0, 10);
+        const newest = pageDates[pageDates.length - 1]?.slice(0, 10);
+        const range = !pageDates.length
+          ? ''
+          : oldest === newest ? ` page covers ${oldest};` : ` page covers ${oldest} to ${newest};`;
+        pushNoticeParts(notices, noticeSource('arxiv', row.target, limit), `listing capped at ${cap} ${cap === 1 ? 'entry' : 'entries'};${range} older items inside the window may be missing`, union, limit);
       }
       for (const entry of entries) {
         const link = atomLink(entry);
@@ -1442,7 +1468,7 @@ export function budgetNotice(budget, shortfall, token) {
   const refused = Number(budget?.refused);
   const observed = Number.isFinite(refused) && refused > 0;
   const quoted = observed ? 0 : arithmetic;
-  const held = tracked && Number.isFinite(reserve) && reserve > 0
+  const held = tracked && Number.isFinite(reserve) && reserve > 0 && Number(budget?.remaining) > 0
     ? `, ${reserve} held in reserve` : '';
   const refusedNote = observed
     ? `, ${refused} refused as rate limited` : '';
@@ -2028,4 +2054,3 @@ export async function main(argv = process.argv.slice(2)) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
-
